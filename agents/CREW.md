@@ -17,6 +17,7 @@ Agents:
   (and the hidden `id` column) from the old file before rewriting it, and sets those jobs to `applied`.
 
 Other project files:
+- `agents/base-resume.*` — the user's own resume, uploaded from the tracker page (git-ignored). Agents read it, never edit it.
 - `jobs.py` — tailored content per job (only **tailor** edits it). `build.py` renders `resumes/*.pdf`, `Jobs.md`, and calls the xlsx report. Never change its layout.
 - `agents/profile.md` — facts and standard answers about the candidate. The only source for form answers.
 - `agents/jds/<slug>.md` — saved job descriptions. `agents/packets/<slug>.md` — screening answers. `cover-letters/<slug>-Chitransh-CoverLetter.md`.

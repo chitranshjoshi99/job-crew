@@ -425,6 +425,44 @@ def profile_me(path=HERE / "profile.md"):
     return {"links": links, "fields": [{"name": n, "value": v} for n, v in fields if v], "root": str(ROOT)}
 
 
+BASE_TYPES = {".pdf": b"%PDF", ".docx": b"PK", ".md": b"", ".txt": b""}  # extension -> required file signature
+BASE_MAX = 5 * 1024 * 1024
+
+
+def base_resume(folder=HERE):
+    """The user's uploaded base resume (agents/base-resume.<ext>), else None. Tailor reads it for experience facts."""
+    return next((f for f in (folder / f"base-resume{e}" for e in BASE_TYPES) if f.is_file()), None)
+
+
+def base_info(folder=HERE):
+    f = base_resume(folder)
+    return f and {"name": f.name, "size": f.stat().st_size,
+                  "uploaded": datetime.fromtimestamp(f.stat().st_mtime).strftime("%Y-%m-%d %H:%M")}
+
+
+def save_base_resume(filename, data, folder=HERE):
+    """Store an uploaded resume as base-resume.<ext>, replacing any earlier one. Returns (http code, body)."""
+    ext = Path(filename).suffix.lower()
+    if ext not in BASE_TYPES:
+        return 400, {"error": f"upload a {', '.join(BASE_TYPES)} file"}
+    if not data or len(data) > BASE_MAX:
+        return 400, {"error": "file is empty or over 5 MB"}
+    if not data.startswith(BASE_TYPES[ext]):
+        return 400, {"error": f"that isn't a real {ext} file"}
+    if ext in (".md", ".txt"):
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            return 400, {"error": "text resume must be UTF-8"}
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".base-")
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    for e in BASE_TYPES:  # one base resume at a time
+        (folder / f"base-resume{e}").unlink(missing_ok=True)
+    os.replace(tmp, folder / f"base-resume{ext}")
+    return 200, base_info(folder)
+
+
 SHELF_SRC, SHELF_BIN, SHELF_STATE = HERE / "shelf.swift", HERE / ".shelf-bin", HERE / ".shelf.json"
 
 
@@ -491,7 +529,7 @@ def serve(port):
             if path == "/api/jobs":
                 return self.reply(200, api_jobs(con))
             if path == "/api/me":
-                return self.reply(200, profile_me())
+                return self.reply(200, {**profile_me(), "base": base_info()})
             f = shared_file(path)
             if f:
                 ctype = "text/plain; charset=utf-8" if f.suffix == ".md" else mimetypes.guess_type(f.name)[0] or "application/octet-stream"
@@ -500,6 +538,16 @@ def serve(port):
 
         def do_POST(self):
             nonlocal shelf
+            if self.path == "/api/base-resume":
+                # raw file body + X-Filename header. The custom header forces a CORS preflight (never answered),
+                # so other sites can't post here; that's the same guard the JSON-only rule gives the other routes.
+                name = self.headers.get("X-Filename")
+                size = int(self.headers.get("Content-Length") or 0)
+                if not name:
+                    return self.reply(400, {"error": "send the X-Filename header"})
+                if size > BASE_MAX:
+                    return self.reply(413, {"error": "file is over 5 MB"})
+                return self.reply(*save_base_resume(urllib.parse.unquote(name), self.rfile.read(size)))
             m = re.fullmatch(r"/api/jobs/(\d+)", self.path)
             if not m and self.path not in ("/api/reveal", "/api/shelf"):
                 return self.reply(404, {"error": "not found"})
@@ -598,6 +646,14 @@ def selftest():
         assert shared_file("resumes/../agents/jobs.db") is None and shared_file("/etc/passwd") is None
         st = shelf_state({"title": "X", "files": [{"label": "Bad", "path": "agents/jobs.db"}, "junk", {"path": "/etc/passwd"}]})
         assert st == {"title": "X", "files": []}, st
+        bd = Path(d)
+        assert base_resume(bd) is None
+        assert save_base_resume("cv.exe", b"MZ", bd)[0] == 400
+        assert save_base_resume("cv.pdf", b"<html>", bd)[0] == 400  # wrong signature
+        assert save_base_resume("cv.md", b"\xff\xfe", bd)[0] == 400  # not UTF-8
+        assert save_base_resume("../../cv.PDF", b"%PDF-1.7 x", bd)[0] == 200 and base_resume(bd).name == "base-resume.pdf"
+        assert save_base_resume("cv.md", b"# Me", bd)[1]["name"] == "base-resume.md" and base_resume(bd).read_text() == "# Me"
+        assert not (bd / "base-resume.pdf").exists()  # replaced, not kept alongside
         me = profile_me(Path(d) / "p.md")
         assert me["links"] == [{"name": "LinkedIn", "url": "https://l/x/"}, {"name": "GitHub", "url": "https://g/y"}]
         assert {f["name"]: f["value"] for f in me["fields"]} == {

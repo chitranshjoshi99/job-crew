@@ -349,6 +349,39 @@
         color: var(--ok);
         border-color: var(--ok);
       }
+      .basefile {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--panel);
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .basefile:hover {
+        color: var(--ink);
+        border-color: var(--muted);
+      }
+      .basefile:focus-within {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .basefile.ok {
+        color: var(--ok);
+        border-color: var(--ok);
+      }
+      .basefile input {
+        /* visually hidden but still focusable, so the label works from the keyboard */
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
       .pipb {
         display: inline-flex;
         align-items: center;
@@ -928,6 +961,11 @@
           <button class="linkish" data-bulk="clear">Clear</button>
         </div>
         <div class="quick" id="quick" role="group" aria-label="Copy my links"></div>
+        <label class="basefile" id="base-lbl">
+          <input type="file" id="base-file" accept=".pdf,.docx,.md,.txt" />
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
+          <span id="base-txt">Base resume</span>
+        </label>
         <button id="pip-btn" class="pipb" hidden title="Float a mini tracker on top of every window (copy answers while filling a form)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/></svg>
           <span>Float</span>
@@ -1333,9 +1371,37 @@
             )
             .join("");
           $("#quick").innerHTML = quickHtml;
+          showBase(me.base);
           renderPip();
         })
         .catch(() => {});
+
+      // ---------- base resume upload: saved as agents/base-resume.<ext>; tailor uses it as a source of experience facts
+      function showBase(b) {
+        $("#base-lbl").classList.toggle("ok", !!b);
+        $("#base-txt").textContent = b ? "Base resume ✓" : "Base resume";
+        $("#base-lbl").title = b
+          ? `${b.name}, uploaded ${b.uploaded}. Click to replace it.`
+          : "Upload your base resume (PDF, DOCX, Markdown or text). Tailor uses it as a source for your experience.";
+      }
+      $("#base-file").addEventListener("change", async (e) => {
+        const file = e.target.files[0];
+        e.target.value = ""; // picking the same file again still fires change
+        if (!file) return;
+        try {
+          const r = await fetch("/api/base-resume", {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(file.name) },
+            body: file,
+          });
+          const body = await r.json();
+          if (!r.ok) throw new Error(body.error || r.status);
+          showBase(body);
+          toast(`Base resume saved (${file.name}). Tailor uses it from the next run.`);
+        } catch (err) {
+          toast(`Upload failed: ${err.message}`);
+        }
+      });
 
       // copy into the clipboard of whichever window was clicked (main page or the floating mini tracker)
       async function copyText(text, doc = document) {

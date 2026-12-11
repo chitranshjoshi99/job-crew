@@ -9,15 +9,15 @@ Turn each scouted job into a ready-to-send package: one-page tailored resume, on
 
 # Inputs
 - `python3 agents/crew.py list scouted` (already sorted best score first); `python3 agents/crew.py show <slug>` for one job; JD in `agents/jds/<slug>.md`
-- `jobs.py` (existing tailored entries = the ONLY source of experience claims), `agents/profile.md`
+- `jobs.py` (existing tailored entries) and `agents/base-resume.*` (the user's own resume, uploaded from the tracker page; may be PDF, DOCX, Markdown or text; read it if it exists) = the ONLY sources of experience claims. Where they disagree, the base resume is newer and wins. `agents/profile.md` for everything else.
 
 # Steps
 1. Back up first: copy `jobs.py` to `agents/backups/jobs-<YYYYMMDD-HHMM>.py`. Keep the newest 10 backups and remove older ones.
 2. For each scouted job, in list order (max 6):
    a. Read the JD. Pick the 1–2 existing `jobs.py` entries whose JD is closest (same stack/domain) as the base.
    b. Append a new `dict(...)` at the end of `JOBS` with every field the others have: `slug, company, run="A", posted, role, location, url, why, title, summary, skills, nivoda, delhivery, classplus` (+ `projects` only if the base has it), plus `cover=[...]` (step d).
-      Tailor by choosing, ordering and rewording bullets and skills from existing entries to mirror the JD's keywords.
-      **Never invent** employers, dates, metrics, technologies he hasn't listed in some existing entry, or titles.
+      Tailor by choosing, ordering and rewording bullets and skills from existing entries (and the base resume) to mirror the JD's keywords.
+      **Never invent** employers, dates, metrics, technologies he hasn't listed in some existing entry or the base resume, or titles.
       Sleepiz (current job) comes from `SLEEPIZ` in build.py automatically — don't add a `sleepiz` field unless reordering bullets that already exist there.
    c. Build only that slug:
       `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib uv run --with weasyprint --with pypdf --with openpyxl python build.py <slug>`

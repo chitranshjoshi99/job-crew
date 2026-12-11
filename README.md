@@ -25,6 +25,7 @@ The server binds to localhost only.
 ## Setup
 
 1. Copy `agents/profile.example.md` to `agents/profile.md` and fill it in.
+   Then upload your resume with **Base resume** on the tracker page (PDF, DOCX, Markdown or text). Tailor treats it as the source of truth for your experience.
 2. Run `python3 agents/crew.py selftest`.
 3. Build the PDFs:
 
