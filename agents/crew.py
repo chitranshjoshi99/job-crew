@@ -110,8 +110,82 @@ def run_end(con, run_id, notes):
 
 # ------------------------------------------------------------------ ATS boards
 TITLE_OK = re.compile(r"front[\s-]?end|frontend|\bui\b|web (developer|engineer)|react|vue|full[\s-]?stack|javascript|typescript", re.I)
-TITLE_BAD = re.compile(r"intern|junior|graduate|associate|entry|\bsde[\s-]?(1|i)\b|engineer[\s-](1|i)\b|staff|principal|architect|head of|"
-                       r"director|manager|android|ios\b|qa\b|test|sdet|designer|java\b|\.net|angular|backend|back[\s-]end|devops|\bsre\b", re.I)
+TITLE_BAD = re.compile(r"android|ios\b|qa\b|test|sdet|designer|java\b|\.net|angular|backend|back[\s-]end|devops|\bsre\b", re.I)
+# title words that reveal a level; a title naming a level the user didn't allow in settings is dropped ("mid" has no marker)
+LEVEL_RE = {
+    "junior": re.compile(r"intern|junior|graduate|associate|entry|\bsde[\s-]?(1|i)\b|engineer[\s-](1|i)\b", re.I),
+    "senior": re.compile(r"\bsenior\b|\bsr\b\.?", re.I),
+    "lead": re.compile(r"\blead\b", re.I),
+    "staff": re.compile(r"\bstaff\b", re.I),
+    "principal": re.compile(r"principal|architect|distinguished", re.I),
+    "manager": re.compile(r"head of|director|manager|\bvp\b", re.I),
+}
+LEVELS = ("junior", "mid", "senior", "lead", "staff", "principal", "manager")
+
+# ------------------------------------------------------------------ search settings (tracker page ⚙ → agents/settings.json)
+SETTINGS_FILE = HERE / "settings.json"  # git-ignored: personal
+SETTINGS_DEFAULT = {"min_years": 0, "max_years": 30, "levels": ["mid", "senior", "lead"], "titles": "", "locations": "",
+                    "remote": True, "min_pay_lpa": 0, "max_age_days": 7, "min_score": 5, "skip": ""}
+SETTINGS_INT = {"min_years": (0, 40), "max_years": (0, 40), "min_pay_lpa": (0, 1000), "max_age_days": (1, 60), "min_score": (1, 10)}
+
+
+def settings_check(body):
+    """Validated settings from a partial update (unknown keys refused), else (None, error)."""
+    s = {**load_settings(), **body}
+    if set(body) - set(SETTINGS_DEFAULT):
+        return None, f"unknown settings: {', '.join(sorted(set(body) - set(SETTINGS_DEFAULT)))}"
+    for k, (lo, hi) in SETTINGS_INT.items():
+        if type(s[k]) is not int or not lo <= s[k] <= hi:
+            return None, f"{k} must be a whole number {lo}–{hi}"
+    if s["min_years"] > s["max_years"]:
+        return None, "min years can't be above max years"
+    if not isinstance(s["levels"], list) or not s["levels"] or set(s["levels"]) - set(LEVELS):
+        return None, f"levels: pick at least one of {', '.join(LEVELS)}"
+    if type(s["remote"]) is not bool:
+        return None, "remote must be true or false"
+    for k in ("titles", "locations", "skip"):
+        if not isinstance(s[k], str) or len(s[k]) > 1000:
+            return None, f"{k} must be text under 1000 characters"
+    s["levels"] = [lv for lv in LEVELS if lv in s["levels"]]
+    return s, None
+
+
+def load_settings(path=None):
+    path = path or SETTINGS_FILE
+    try:
+        saved = json.loads(path.read_text())
+    except (OSError, ValueError):
+        saved = {}
+    return {**SETTINGS_DEFAULT, **{k: v for k, v in saved.items() if k in SETTINGS_DEFAULT}}
+
+
+def save_settings(body, path=None):
+    """Returns (http code, body)."""
+    if not isinstance(body, dict):
+        return 400, {"error": "send a JSON object"}
+    s, err = settings_check(body)
+    if err:
+        return 400, {"error": err}
+    path = path or SETTINGS_FILE
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-")
+    with os.fdopen(fd, "w") as fh:
+        json.dump(s, fh, indent=2)
+    os.replace(tmp, path)
+    return 200, s
+
+
+def settings_text(s):
+    """What scout reads (`crew.py settings`)."""
+    return "\n".join([
+        f"Experience: {s['min_years']}–{s['max_years']} yrs (skip jobs whose minimum ask is above {s['max_years']})",
+        f"Levels allowed: {', '.join(s['levels'])} (skip any other: {', '.join(lv for lv in LEVELS if lv not in s['levels']) or 'none'})",
+        f"Titles to search: {s['titles'] or '(see profile.md Targeting)'}",
+        f"Locations: {s['locations'] or '(see profile.md Targeting)'}{' + remote' if s['remote'] else ' (no remote)'}",
+        f"Minimum pay: {str(s['min_pay_lpa']) + ' LPA where stated' if s['min_pay_lpa'] else 'none'}",
+        f"Posted within: {s['max_age_days']} days",
+        f"Keep score: {s['min_score']}+",
+        f"Skip: {s['skip'] or '(see profile.md Targeting)'}",
+    ])
 INDIA = re.compile(r"india|bengaluru|bangalore|gurugram|gurgaon|noida|delhi|ncr|hyderabad|pune|mumbai|chennai", re.I)
 REMOTE = re.compile(r"remote|anywhere|apac|asia", re.I)
 # ponytail: remote counts only if no foreign geography is named; extend this list when a leak shows up
@@ -120,9 +194,18 @@ FOREIGN = re.compile(r"united states|\busa?\b|canada|united kingdom|\buk\b|europ
                      r"singapore|australia|japan|tokyo|philippines|vietnam|indonesia", re.I)
 
 
-def wanted(title, location):
-    loc_ok = INDIA.search(location) or (REMOTE.search(location) and not FOREIGN.search(location))
-    return bool(TITLE_OK.search(title) and not TITLE_BAD.search(title) and loc_ok)
+def wanted(title, location, jd="", s=SETTINGS_DEFAULT):
+    """ATS pre-filter. Enforces settings' levels, max years and remote switch; scout judges the rest from the JD.
+    ponytail: locations stay this India regex, settings' location list is applied by scout; parse it here if ATS leaks."""
+    remote_ok = s["remote"] and REMOTE.search(location) and not FOREIGN.search(location)
+    if not (INDIA.search(location) or remote_ok):
+        return False
+    if not TITLE_OK.search(title) or TITLE_BAD.search(title):
+        return False
+    if any(rx.search(title) for lv, rx in LEVEL_RE.items() if lv not in s["levels"]):
+        return False
+    asks = yoe(jd)
+    return not (asks and asks > s["max_years"])
 
 
 def get(url):
@@ -178,10 +261,10 @@ def pull_ats(con, run_id):
         results = list(pool.map(resolve, rows))
     with con:
         con.executemany("UPDATE companies SET ats=? WHERE name=?", [(a, n) for (n, a, _), _ in results])
-    new = []
+    new, s = [], load_settings()
     for (name, ats, _), jobs in results:
         for j in jobs:
-            if wanted(j["title"], j["location"]) and add(
+            if wanted(j["title"], j["location"], j["description"], s) and add(
                     con, url=j["url"], company=name, role=j["title"].strip(), location=j["location"], source=f"ats:{ats}",
                     status="candidate", jd=j["description"][:8000], run_id=run_id):
                 new.append(f"- {name} | {j['title'].strip()} | {j['location']} | {j['url']}")
@@ -528,6 +611,8 @@ def serve(port):
                 return self.reply(200, (HERE / "applied.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/jobs":
                 return self.reply(200, api_jobs(con))
+            if path == "/api/settings":
+                return self.reply(200, {"settings": load_settings(), "levels": LEVELS})
             if path == "/api/me":
                 return self.reply(200, {**profile_me(), "base": base_info()})
             f = shared_file(path)
@@ -549,7 +634,7 @@ def serve(port):
                     return self.reply(413, {"error": "file is over 5 MB"})
                 return self.reply(*save_base_resume(urllib.parse.unquote(name), self.rfile.read(size)))
             m = re.fullmatch(r"/api/jobs/(\d+)", self.path)
-            if not m and self.path not in ("/api/reveal", "/api/shelf"):
+            if not m and self.path not in ("/api/reveal", "/api/shelf", "/api/settings"):
                 return self.reply(404, {"error": "not found"})
             # JSON-only: a cross-site form can't send it without a CORS preflight, which we never answer
             if "application/json" not in self.headers.get("Content-Type", ""):
@@ -560,6 +645,8 @@ def serve(port):
                 return self.reply(400, {"error": "bad json"})
             if not isinstance(body, dict):
                 return self.reply(400, {"error": "send a JSON object"})
+            if self.path == "/api/settings":  # scout's search limits, from the page's settings dialog
+                return self.reply(*save_settings(body))
             if self.path == "/api/shelf":  # show this job's files in the native shelf window, to drag into uploads
                 try:
                     shelf = shelf_show(shelf_state(body), shelf)
@@ -647,6 +734,20 @@ def selftest():
         st = shelf_state({"title": "X", "files": [{"label": "Bad", "path": "agents/jobs.db"}, "junk", {"path": "/etc/passwd"}]})
         assert st == {"title": "X", "files": []}, st
         bd = Path(d)
+        sp = bd / "s.json"
+        assert load_settings(sp) == SETTINGS_DEFAULT
+        assert save_settings({"min_years": 5, "max_years": 3}, sp)[0] == 400
+        assert save_settings({"levels": []}, sp)[0] == 400 and save_settings({"levels": ["boss"]}, sp)[0] == 400
+        assert save_settings({"min_score": "7"}, sp)[0] == 400 and save_settings({"hack": 1}, sp)[0] == 400
+        assert save_settings([], sp)[0] == 400
+        code, s = save_settings({"max_years": 6, "levels": ["staff", "senior"], "remote": False}, sp)
+        assert code == 200 and s["levels"] == ["senior", "staff"] and load_settings(sp)["max_years"] == 6
+        assert wanted("Staff Frontend Engineer", "Bengaluru", "", s)  # staff now allowed
+        assert not wanted("Lead Frontend Engineer", "Bengaluru", "", s)  # lead no longer allowed
+        assert not wanted("Senior Frontend Engineer", "Bengaluru", "Needs 8+ years of experience", s)  # over max_years
+        assert wanted("Senior Frontend Engineer", "Bengaluru", "Needs 5+ years of experience", s)
+        assert not wanted("Senior Frontend Engineer", "Remote", "", s)  # remote switched off
+        assert "Experience: 0–6 yrs" in settings_text(s) and "skip any other: junior, mid, lead" in settings_text(s)
         assert base_resume(bd) is None
         assert save_base_resume("cv.exe", b"MZ", bd)[0] == 400
         assert save_base_resume("cv.pdf", b"<html>", bd)[0] == 400  # wrong signature
@@ -712,11 +813,14 @@ def main(argv):
     sub.add_parser("report")
     sub.add_parser("serve").add_argument("--port", type=int, default=8765)
     sub.add_parser("feedback").add_argument("--limit", type=int, default=60)
+    sub.add_parser("settings")
     sub.add_parser("selftest")
     o = p.parse_args(argv)
 
     if o.cmd == "selftest":
         return selftest()
+    if o.cmd == "settings":
+        return print(settings_text(load_settings()))
     con = db()
     if o.cmd == "run":
         if o.action == "start":

@@ -8,7 +8,16 @@ tools: python3 agents/crew.py, browser per CREW.md (logged-in LinkedIn / Naukri 
 Maximum coverage of the best-fitting jobs: every source below, deduped, scored, and the good ones queued in SCOUTED.
 
 # Inputs
-- `agents/profile.md` → Targeting (the filter and the bar)
+- **Search settings, read first:** `python3 agents/crew.py settings` = the limits the user set on the tracker page (⚙).
+  They are hard limits and override profile.md Targeting wherever both say something. Concretely:
+  - Experience: skip jobs whose minimum ask is above the max years. Use min years for site filters (e.g. Naukri `experience=`, Hirist range).
+  - Levels: skip any level not allowed (from the title or JD scope); allowed levels are never a skip reason.
+  - Titles: search each listed title in B (same URL pattern, `keywords=` swapped), C and F, on top of the queries below.
+  - Locations / remote: keep only these places (remote only if allowed); score location against this list.
+  - Posted within N days: skip older postings; widen `f_TPR`/`tbs` only if N says so (r86400 = 1 day, qdr:w = 7).
+  - Min pay: skip where stated pay is below it. Keep score: skip below it (replaces "Below 5" in Judge). Skip: extra hard skips.
+  - `ats` already applied levels, max years and the remote switch to its candidates.
+- `agents/profile.md` → Targeting (fallback for anything settings leave empty)
 - **User feedback, read first:** `python3 agents/crew.py feedback` = jobs the user marked unsuitable on the page, with their reason
   and your original `why`. They override your earlier judgment: treat every reason as an extra Targeting rule.
   - Before keeping a job, check it against them: same company + "company not interesting" / services co → skip; same pattern
@@ -86,10 +95,10 @@ If Google shows a CAPTCHA or "unusual traffic": stop D for this run, log it. Nev
 - `--source onlyfrontendjobs`.
 
 # Judge each candidate
-Read the full JD. Keep only if it passes Targeting. Hard skips (reason required): Staff/Principal/Architect level (title or JD scope like "org-wide technical direction", 9+ yrs), junior/SDE-1, and full stack that isn't clearly frontend-leaning (backend-first or 50/50). Score 1–10:
+Read the full JD. Keep only if it passes the search settings and Targeting. Hard skips (reason required): a level the settings don't allow (title or JD scope, e.g. "org-wide technical direction" = staff+), a minimum ask above the settings' max years, and full stack that isn't clearly frontend-leaning (backend-first or 50/50). Score 1–10:
 - +3 stack fit (React/Next/Vue/TS/GraphQL, design systems, micro-frontends, AI UI) · +2 company quality (product co, funding/listed, eng culture, pay signals)
-- +2 level fit (asks 4–8 yrs) · +2 location (Gurugram/Noida/Delhi/remote-India; 1 for other Indian cities) · +1 freshness (≤3 days)
-- Below 5 → skipped with reason.
+- +2 level fit (asks within the settings' years) · +2 location (first places in the settings' list or remote if allowed; 1 for the rest of the list) · +1 freshness (≤3 days)
+- Below the settings' keep score → skipped with reason.
 
 # Record every decision (crew.py)
 - slug = CompanyName in PascalCase, no spaces (add `-Role` if that company already has a slug — `known "<company>"` shows them), e.g. `Cyberhaven`, `Payoneer-SFE`.

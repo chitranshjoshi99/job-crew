@@ -130,7 +130,8 @@
         padding: 6px 10px;
         outline: none;
       }
-      #f-btn {
+      #f-btn,
+      #s-btn {
         position: relative;
         display: grid;
         place-items: center;
@@ -143,6 +144,7 @@
         border-radius: 0 8px 8px 0;
       }
       #f-btn:hover,
+      #s-btn:hover,
       #f-btn.on {
         color: var(--accent);
         background: var(--accent-soft);
@@ -166,7 +168,8 @@
       }
 
       /* ---------- filter popover */
-      #filters {
+      #filters,
+      #settings {
         position: fixed;
         inset: auto;
         margin: 0;
@@ -186,8 +189,55 @@
         align-items: center;
         font-size: 13px;
       }
-      .fgrid > span {
+      .fgrid > span,
+      .fgrid > label:not(.check) {
         color: var(--muted);
+      }
+      #f-btn {
+        border-radius: 0;
+      }
+      #settings {
+        width: 420px;
+      }
+      #settings h2 {
+        margin: 0 0 4px;
+        font-size: 14px;
+      }
+      #settings .note {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .fgrid textarea,
+      .fgrid input[type="number"] {
+        width: 100%;
+        min-width: 0;
+        padding: 3px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--ink);
+        font: inherit;
+      }
+      .fgrid textarea {
+        resize: vertical;
+        min-height: 2.6em;
+      }
+      .fgrid input[type="number"] {
+        width: 64px;
+      }
+      .fgrid .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        align-items: center;
+      }
+      .fgrid .row .check {
+        grid-column: auto;
+      }
+      #s-msg {
+        color: var(--bad, #d33);
+        font-size: 12.5px;
       }
       .fgrid select,
       .fgrid input[type="date"] {
@@ -938,6 +988,9 @@
             </svg>
             <span class="badge" id="f-n"></span>
           </button>
+          <button id="s-btn" popovertarget="settings" aria-label="Scout settings" title="Scout settings: what jobs to look for">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
         </div>
       </div>
       <div class="bar tools">
@@ -1023,6 +1076,42 @@
         <button class="linkish" popovertarget="filters" popovertargetaction="hide">Done</button>
       </div>
     </div>
+
+    <form id="settings" popover aria-labelledby="s-title">
+      <h2 id="s-title">Scout settings</h2>
+      <p class="note">What scout looks for. Applies from its next run; empty text fields fall back to profile.md Targeting.</p>
+      <div class="fgrid">
+        <span>Experience</span>
+        <div class="row">
+          <input type="number" name="min_years" min="0" max="40" required aria-label="Minimum years" />
+          –
+          <input type="number" name="max_years" min="0" max="40" required aria-label="Maximum years" />
+          yrs
+        </div>
+        <span id="s-lv">Levels</span>
+        <div class="row" id="s-levels" role="group" aria-labelledby="s-lv"></div>
+        <label for="s-titles">Titles</label>
+        <textarea id="s-titles" name="titles" maxlength="1000" placeholder="Senior Frontend Engineer, Frontend SDE 2"></textarea>
+        <label for="s-locs">Locations</label>
+        <textarea id="s-locs" name="locations" maxlength="1000" placeholder="Bengaluru, Gurugram, Pune"></textarea>
+        <label class="check"><input type="checkbox" name="remote" /> Include remote</label>
+        <label for="s-pay">Min pay</label>
+        <div class="row"><input type="number" id="s-pay" name="min_pay_lpa" min="0" max="1000" required /> LPA, where stated (0 = any)</div>
+        <label for="s-age">Posted within</label>
+        <div class="row"><input type="number" id="s-age" name="max_age_days" min="1" max="60" required /> days</div>
+        <label for="s-score">Keep score</label>
+        <div class="row"><input type="number" id="s-score" name="min_score" min="1" max="10" required /> and up (out of 10)</div>
+        <label for="s-skip">Skip</label>
+        <textarea id="s-skip" name="skip" maxlength="1000" placeholder="Angular-only, IT services, contract roles"></textarea>
+      </div>
+      <div class="fend">
+        <span id="s-msg" role="alert"></span>
+        <span>
+          <button type="button" class="linkish" popovertarget="settings" popovertargetaction="hide">Cancel</button>
+          <button class="b primary">Save</button>
+        </span>
+      </div>
+    </form>
 
     <main id="list"><p class="empty">Loading…</p></main>
     <div id="toast" role="status">
@@ -1844,13 +1933,65 @@
           render();
         });
       $("#f-clear").addEventListener("click", () => resetFilters(FILTER_IDS));
-      // place the popover under the filter button, right-aligned to it
-      $("#filters").addEventListener("toggle", (e) => {
-        if (e.newState !== "open") return;
-        const r = $("#f-btn").getBoundingClientRect(),
-          p = e.target;
+      // place a popover under its button, right-aligned to it
+      function placeUnder(p, btn) {
+        const r = btn.getBoundingClientRect();
         p.style.top = `${r.bottom + 6}px`;
         p.style.left = `${Math.max(8, Math.min(r.right - p.offsetWidth, innerWidth - p.offsetWidth - 8))}px`;
+        p.style.maxHeight = `${innerHeight - r.bottom - 14}px`;
+        p.style.overflow = "auto";
+      }
+      $("#filters").addEventListener("toggle", (e) => e.newState === "open" && placeUnder(e.target, $("#f-btn")));
+
+      // ---------- scout settings (agents/settings.json via /api/settings; scout reads `crew.py settings`)
+      const sForm = $("#settings");
+      sForm.addEventListener("toggle", async (e) => {
+        if (e.newState !== "open") return;
+        placeUnder(sForm, $("#s-btn"));
+        $("#s-msg").textContent = "";
+        try {
+          const { settings: s, levels } = await (await fetch("/api/settings")).json();
+          $("#s-levels").innerHTML = levels
+            .map((lv) => `<label class="check"><input type="checkbox" name="levels" value="${lv}"${s.levels.includes(lv) ? " checked" : ""}> ${lv}</label>`)
+            .join("");
+          for (const el of sForm.elements) {
+            if (!el.name || el.name === "levels") continue;
+            if (el.type === "checkbox") el.checked = s[el.name];
+            else el.value = s[el.name];
+          }
+        } catch {
+          $("#s-msg").textContent = "Couldn't load settings";
+        }
+      });
+      sForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = sForm.elements,
+          num = (n) => +f[n].value;
+        const body = {
+          min_years: num("min_years"),
+          max_years: num("max_years"),
+          levels: [...sForm.querySelectorAll("[name=levels]:checked")].map((x) => x.value),
+          titles: f.titles.value.trim(),
+          locations: f.locations.value.trim(),
+          remote: f.remote.checked,
+          min_pay_lpa: num("min_pay_lpa"),
+          max_age_days: num("max_age_days"),
+          min_score: num("min_score"),
+          skip: f.skip.value.trim(),
+        };
+        try {
+          const r = await fetch("/api/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const out = await r.json();
+          if (!r.ok) throw new Error(out.error || r.status);
+          sForm.hidePopover();
+          toast("Scout settings saved. They apply from its next run.");
+        } catch (err) {
+          $("#s-msg").textContent = err.message;
+        }
       });
 
       document.querySelectorAll(".tabs button").forEach((b) =>
