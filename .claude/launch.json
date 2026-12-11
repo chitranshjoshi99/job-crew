@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "job-tracker",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["agents/crew.py", "serve", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

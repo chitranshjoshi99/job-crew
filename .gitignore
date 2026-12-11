@@ -1,0 +1,20 @@
+# Allowlist: everything is private unless named here (profile, jobs.db, resumes, cover letters,
+# packets, saved JDs, backups and spreadsheets never get committed by accident).
+/*
+!/.gitignore
+!/README.md
+!/build.py
+!/jobs.py
+!/.claude/
+/.claude/*
+!/.claude/launch.json
+!/agents/
+/agents/*
+!/agents/crew.py
+!/agents/applied.html
+!/agents/shelf.swift
+!/agents/CREW.md
+!/agents/scout.md
+!/agents/tailor.md
+!/agents/apply.md
+!/agents/profile.example.md

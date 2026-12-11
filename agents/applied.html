@@ -1,0 +1,1809 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Job Tracker</title>
+    <style>
+      :root {
+        --bg: #f7f7f5;
+        --panel: #ffffff;
+        --ink: #1b1b1f;
+        --muted: #6b6b76;
+        --line: #e4e4e0;
+        --accent: #1f3864;
+        --accent-ink: #ffffff;
+        --accent-soft: #e8edf7;
+        --ok: #1d7a46;
+        --ok-bg: #e5f4ea;
+        --warn-bg: #fff4d6;
+        --warn: #8a5a00;
+        --skip: #8b8b95;
+        --link: #1155cc;
+        --focus: #4a7bd8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141417;
+          --panel: #1c1c21;
+          --ink: #ececf0;
+          --muted: #9a9aa6;
+          --line: #2c2c33;
+          --accent: #8fb0ff;
+          --accent-ink: #0d1424;
+          --accent-soft: #1f2840;
+          --ok: #6fd39a;
+          --ok-bg: #16301f;
+          --warn-bg: #33290f;
+          --warn: #f0c060;
+          --skip: #77777f;
+          --link: #8fb0ff;
+          --focus: #8fb0ff;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.4 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+      /* ---------- header */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+        padding: 10px 16px 0;
+      }
+      .bar {
+        max-width: 1100px;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        align-items: center;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 6px 0 0;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .tabs button {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 4px 11px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .tabs button[aria-pressed="true"] {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+      }
+      .tabs .n {
+        opacity: 0.7;
+        margin-left: 4px;
+        font-variant-numeric: tabular-nums;
+      }
+      .search {
+        flex: 1 1 240px;
+        min-width: 0;
+        display: flex;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+      }
+      .search:focus-within {
+        border-color: var(--focus);
+      }
+      .search input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: none;
+        padding: 6px 10px;
+        outline: none;
+      }
+      #f-btn {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 34px;
+        border: 0;
+        border-left: 1px solid var(--line);
+        background: none;
+        color: var(--muted);
+        cursor: pointer;
+        border-radius: 0 8px 8px 0;
+      }
+      #f-btn:hover,
+      #f-btn.on {
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+      #f-btn .badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 15px;
+        height: 15px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-size: 10px;
+        line-height: 15px;
+        font-weight: 600;
+      }
+      #f-btn .badge:empty {
+        display: none;
+      }
+
+      /* ---------- filter popover */
+      #filters {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        width: 360px;
+        max-width: calc(100vw - 16px);
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        color: var(--ink);
+        box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+      }
+      .fgrid {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 8px 10px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .fgrid > span {
+        color: var(--muted);
+      }
+      .fgrid select,
+      .fgrid input[type="date"] {
+        width: 100%;
+        min-width: 0;
+        padding: 3px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+      }
+      /* two native range inputs stacked on one track; only the thumbs take pointer events */
+      .dual output {
+        display: block;
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .dual-track {
+        position: relative;
+        height: 20px;
+      }
+      .dual-track::before,
+      .dual-fill {
+        content: "";
+        position: absolute;
+        top: 8px;
+        height: 4px;
+        border-radius: 2px;
+      }
+      .dual-track::before {
+        left: 0;
+        right: 0;
+        background: var(--line);
+      }
+      .dual-fill {
+        background: var(--accent);
+      }
+      .dual-track input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 20px;
+        margin: 0;
+        background: none;
+        pointer-events: none;
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      .dual-track input::-webkit-slider-runnable-track {
+        background: none;
+      }
+      .dual-track input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        pointer-events: auto;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid var(--panel);
+        box-shadow: 0 0 0 1px var(--accent);
+        cursor: grab;
+      }
+      .dual-track input::-moz-range-thumb {
+        pointer-events: auto;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid var(--panel);
+        cursor: grab;
+      }
+      .dual-track input:focus-visible {
+        outline: none;
+      }
+      .dual-track input:focus-visible::-webkit-slider-thumb {
+        box-shadow: 0 0 0 3px var(--focus);
+      }
+      .fgrid .check:has(:disabled) {
+        opacity: 0.5;
+      }
+      .fgrid .check {
+        grid-column: 2;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .fend {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 12px;
+        font-size: 13px;
+      }
+      .linkish {
+        background: none;
+        border: 0;
+        padding: 0;
+        color: var(--link);
+        cursor: pointer;
+        text-decoration: underline;
+      }
+
+      /* ---------- tool row: count + chips, or bulk actions */
+      .tools {
+        min-height: 36px;
+        padding: 5px 0 5px 11px; /* card border 1 + padding 10: select-all sits over the card checkboxes */
+        font-size: 13px;
+        gap: 6px 8px;
+      }
+      #sel-all {
+        width: 15px;
+        height: 15px;
+        margin: 0 4px 0 0;
+      }
+      #shown-n {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 1px 4px 1px 9px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        border: 0;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .chip span {
+        font-size: 14px;
+        line-height: 1;
+        padding: 0 3px;
+        opacity: 0.7;
+      }
+      .quick {
+        margin-left: auto;
+        display: flex;
+        gap: 4px;
+      }
+      .quick button {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--panel);
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .quick button:hover {
+        color: var(--ink);
+        border-color: var(--muted);
+      }
+      .quick button.ok {
+        color: var(--ok);
+        border-color: var(--ok);
+      }
+      .pipb {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 9px;
+        border: 1px solid var(--accent);
+        border-radius: 7px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .job.is-current {
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+
+      /* ---------- floating mini tracker (Document Picture-in-Picture window; same stylesheet) */
+      body.mini {
+        font-size: 13px;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      .m-head {
+        padding: 10px 12px 8px;
+        border-bottom: 1px solid var(--line);
+        display: grid;
+        gap: 7px;
+      }
+      .m-title {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        min-width: 0;
+      }
+      .m-title a {
+        color: var(--ink);
+        text-decoration: none;
+        min-width: 0;
+      }
+      .m-title a:hover {
+        color: var(--link);
+        text-decoration: underline;
+      }
+      .m-title .act {
+        margin-left: auto;
+        flex: none;
+      }
+      .m-files {
+        display: grid;
+        gap: 5px;
+      }
+      .m-file {
+        display: flex;
+        gap: 4px;
+        align-items: stretch;
+      }
+      .m-reveal {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        padding: 5px 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+        text-align: left;
+        cursor: pointer;
+      }
+      .m-reveal:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .m-reveal svg {
+        flex: none;
+        color: var(--accent);
+      }
+      .m-reveal span {
+        min-width: 0;
+        display: grid;
+      }
+      .m-mini {
+        display: grid;
+        place-items: center;
+        padding: 0 9px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: none;
+        color: var(--muted);
+        font-size: 12px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .m-mini:hover {
+        color: var(--ink);
+        border-color: var(--muted);
+      }
+      .m-mini.ok {
+        color: var(--ok);
+        border-color: var(--ok);
+      }
+      .m-reveal small {
+        color: var(--muted);
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .m-note {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 4px 6px;
+      }
+      .m-list {
+        overflow: auto;
+        flex: 1;
+        padding: 4px 8px 16px;
+      }
+      .m-list h3 {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin: 10px 4px 3px;
+      }
+      .m-item {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 8px;
+        width: 100%;
+        text-align: left;
+        padding: 4px 6px;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        cursor: copy;
+      }
+      .m-item:hover {
+        background: var(--accent-soft);
+      }
+      .m-item .k {
+        grid-column: 1 / -1;
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+      .m-item .v {
+        white-space: pre-wrap;
+      }
+      .m-item .c {
+        color: var(--muted);
+        align-self: start;
+        opacity: 0;
+      }
+      .m-item:hover .c {
+        opacity: 1;
+      }
+      .m-item.ok .c {
+        opacity: 1;
+        color: var(--ok);
+      }
+      .m-item.ask .v {
+        color: var(--warn);
+      }
+      .m-empty {
+        color: var(--muted);
+        padding: 24px 12px;
+        text-align: center;
+      }
+      #bulk {
+        display: contents;
+      }
+      #bulk[hidden] {
+        display: none;
+      }
+      #sel-n {
+        font-weight: 600;
+        margin-right: 2px;
+      }
+      .tools button.b {
+        cursor: pointer;
+        border-radius: 7px;
+        padding: 2px 10px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .tools button.b.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-ink);
+      }
+      /* reason dropdown (custom: the native <datalist> popup isn't drawn while the floating window is open) */
+      .combo {
+        position: relative;
+        display: flex;
+        flex: 1;
+        min-width: 0;
+      }
+      .combo input {
+        flex: 1;
+        min-width: 0;
+      }
+      #bulk .combo {
+        flex: 0 1 190px;
+      }
+      .combo-list {
+        position: absolute;
+        z-index: 5;
+        top: calc(100% + 3px);
+        left: 0;
+        min-width: 100%;
+        width: max-content;
+        max-width: 320px;
+        max-height: 240px;
+        overflow: auto;
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+        font-size: 13px;
+      }
+      .combo-list li {
+        padding: 4px 9px;
+        border-radius: 5px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .combo-list li:hover,
+      .combo-list li[aria-selected="true"] {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      #bulk-why {
+        min-width: 0;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--panel);
+      }
+      .tools button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+
+      /* ---------- list */
+      main {
+        max-width: 1132px; /* 1100 content + 2×16 padding: lines up with header .bar */
+        margin: 0 auto;
+        padding: 8px 16px 80px;
+      }
+      .job {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        column-gap: 10px;
+        align-items: center;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 7px 10px;
+        margin-bottom: 5px;
+      }
+      .job.is-applied {
+        border-left: 3px solid var(--ok);
+      }
+      .job.is-closed {
+        opacity: 0.72;
+      }
+      .job.is-picked {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      /* row 1: pick | score company role | actions;  rows 2-3: meta and why span under title + actions */
+      .pick {
+        grid-row: 1 / span 3;
+        align-self: start;
+        width: 15px;
+        height: 15px;
+        margin: 4px 0 0;
+        cursor: pointer;
+      }
+      .top {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        min-width: 0;
+      }
+      .meta,
+      .why,
+      .ask {
+        grid-column: 2 / -1;
+      }
+      .title {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        min-width: 0;
+        color: inherit;
+        text-decoration: none;
+      }
+      a.title:hover .role,
+      a.title:hover .company {
+        text-decoration: underline;
+        color: var(--link);
+      }
+      .company {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .role {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .score {
+        flex: none;
+        align-self: center;
+        min-width: 20px;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        padding: 0 6px;
+        border-radius: 5px;
+        background: var(--line);
+      }
+      .score.hi {
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 12.5px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 6px;
+      }
+      .meta > * + *::before {
+        content: "·";
+        margin-right: 6px;
+        opacity: 0.6;
+      }
+      .meta a {
+        color: var(--link);
+        text-decoration: none;
+      }
+      .meta a:hover {
+        text-decoration: underline;
+      }
+      .links {
+        display: inline-flex;
+        gap: 8px;
+      }
+      .pill {
+        font-size: 11px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: var(--line);
+        color: var(--ink);
+      }
+      .pill.ready {
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      .pill.scouted,
+      .pill.candidate {
+        background: var(--warn-bg);
+        color: var(--warn);
+      }
+      .pill.applied {
+        background: var(--ok);
+        color: var(--panel);
+      }
+      .pill.skipped {
+        color: var(--skip);
+      }
+      .why {
+        color: var(--muted);
+        font-size: 12.5px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        cursor: pointer;
+      }
+      .why.open {
+        white-space: normal;
+      }
+      .why b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .act {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+      }
+      .act button {
+        cursor: pointer;
+        border-radius: 7px;
+        padding: 3px 10px;
+        font-size: 12.5px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .act button:hover {
+        color: var(--ink);
+        border-color: var(--muted);
+      }
+      .act button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-ink);
+      }
+      .act .done {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ok);
+        white-space: nowrap;
+      }
+      .act .done.closed {
+        color: var(--skip);
+      }
+      .act button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      .ask {
+        display: flex;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .ask input {
+        flex: 1;
+        min-width: 0;
+        padding: 3px 8px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--bg);
+      }
+      .ask button {
+        cursor: pointer;
+        border-radius: 7px;
+        padding: 3px 10px;
+        font-size: 12.5px;
+        border: 1px solid var(--line);
+        background: transparent;
+      }
+      .ask button:first-of-type {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-ink);
+      }
+      .empty {
+        color: var(--muted);
+        text-align: center;
+        padding: 40px 0;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        background: var(--ink);
+        color: var(--bg);
+        padding: 9px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        display: none;
+        gap: 12px;
+        align-items: center;
+        max-width: calc(100% - 32px);
+      }
+      #toast button {
+        background: none;
+        border: 0;
+        color: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      @media (max-width: 640px) {
+        .job {
+          grid-template-columns: auto minmax(0, 1fr);
+        }
+        .pick {
+          grid-row: 1 / span 4;
+        }
+        .act {
+          grid-column: 2;
+          grid-row: 4;
+          margin-top: 5px;
+        }
+        .role {
+          white-space: normal;
+        }
+        .top,
+        .title {
+          flex-wrap: wrap;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>Job Tracker</h1>
+        <div class="tabs" role="group" aria-label="Show">
+          <button data-tab="todo" aria-pressed="true">
+            To apply<span class="n" id="n-todo"></span>
+          </button>
+          <button data-tab="applied" aria-pressed="false">
+            Applied<span class="n" id="n-applied"></span>
+          </button>
+          <button data-tab="stale" aria-pressed="false">
+            Stale<span class="n" id="n-stale"></span>
+          </button>
+          <button data-tab="unsuitable" aria-pressed="false">
+            Unsuitable<span class="n" id="n-unsuitable"></span>
+          </button>
+          <button data-tab="all" aria-pressed="false">
+            All<span class="n" id="n-all"></span>
+          </button>
+        </div>
+        <div class="search">
+          <input
+            type="search"
+            id="q"
+            placeholder="Search company, role, location…  ( / )"
+            aria-label="Search jobs"
+          />
+          <button
+            id="f-btn"
+            popovertarget="filters"
+            aria-label="Filters"
+            title="Filters"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" />
+            </svg>
+            <span class="badge" id="f-n"></span>
+          </button>
+        </div>
+      </div>
+      <div class="bar tools">
+        <input type="checkbox" id="sel-all" aria-label="Select all shown" />
+        <span id="shown-n"></span>
+        <span id="chips" class="bar" style="margin: 0; gap: 6px"></span>
+        <div id="bulk" hidden>
+          <span id="sel-n"></span>
+          <button class="b primary" data-bulk="applied">Mark applied</button>
+          <button class="b" data-bulk="stale">Stale</button>
+          <span class="combo"
+            ><input
+              id="bulk-why"
+              data-combo
+              maxlength="200"
+              placeholder="Reason (optional)"
+              aria-label="Why are these unsuitable?"
+          /></span>
+          <button class="b" data-bulk="unsuitable">Unsuitable</button>
+          <button class="b" data-bulk="reopen">Reopen</button>
+          <button class="linkish" data-bulk="clear">Clear</button>
+        </div>
+        <div class="quick" id="quick" role="group" aria-label="Copy my links"></div>
+        <button id="pip-btn" class="pipb" hidden title="Float a mini tracker on top of every window (copy answers while filling a form)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/></svg>
+          <span>Float</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="filters" popover aria-label="Filters">
+      <div class="fgrid">
+        <span>Posted</span>
+        <div class="dual">
+          <output id="d-out" for="f-from f-to"></output>
+          <div class="dual-track">
+            <div class="dual-fill" id="d-fill"></div>
+            <input type="range" id="f-from" aria-label="Posted from" />
+            <input type="range" id="f-to" aria-label="Posted to" />
+          </div>
+        </div>
+        <span>Min score</span>
+        <select id="f-score">
+          <option value="">Any</option>
+          <option value="9">9+</option>
+          <option value="8">8+</option>
+          <option value="7">7+</option>
+          <option value="6">6+</option>
+          <option value="5">5+</option>
+        </select>
+        <span>Asks at most</span>
+        <select id="f-yoe">
+          <option value="">Any experience</option>
+          <option value="4">4 yrs</option>
+          <option value="5">5 yrs</option>
+          <option value="6">6 yrs</option>
+          <option value="7">7 yrs</option>
+          <option value="8">8 yrs</option>
+        </select>
+        <label class="check"
+          ><input type="checkbox" id="f-unknown" checked /> Keep jobs that
+          don't state years</label
+        >
+        <span>Source</span>
+        <select id="f-source">
+          <option value="">All sources</option>
+        </select>
+        <span>Sort</span>
+        <select id="f-sort">
+          <option value="">Default</option>
+          <option value="score">Best score</option>
+          <option value="posted">Newest posted</option>
+          <option value="yoe">Least experience</option>
+        </select>
+      </div>
+      <div class="fend">
+        <button class="linkish" id="f-clear">Reset all</button>
+        <button class="linkish" popovertarget="filters" popovertargetaction="hide">Done</button>
+      </div>
+    </div>
+
+    <main id="list"><p class="empty">Loading…</p></main>
+    <div id="toast" role="status">
+      <span id="toast-msg"></span><button id="toast-undo">Undo</button>
+    </div>
+
+    <script>
+      const STALE = "stale: posting closed or paused"; // same string as crew.py STALE
+      const isStale = (j) => j.status === "skipped" && j.reason === STALE; // exact: agents' own "stale (old post)" skips stay out
+      const UNSUITABLE = "unsuitable"; // same prefix as crew.py UNSUITABLE; scout reads these via `crew.py feedback`
+      const isUnsuitable = (j) =>
+        j.status === "skipped" && (j.reason || "").startsWith(UNSUITABLE);
+      const TABS = {
+        todo: (j) => j.status === "ready" || j.status === "scouted",
+        applied: (j) => j.status === "applied",
+        stale: isStale,
+        unsuitable: isUnsuitable,
+        all: () => true,
+      };
+      // undo target when the old status is unknown (after a reload): ready if tailored, else back in tailor's queue
+      const back = (j) => (j.files && j.files.Resume ? "ready" : "scouted");
+      const LINK_NAMES = { "Cover letter": "Cover" };
+      const SORTS = {
+        score: (a, b) => (b.score ?? -1) - (a.score ?? -1),
+        posted: (a, b) => (day(b) || 0) - (day(a) || 0),
+        yoe: (a, b) => (a.yoe ?? 99) - (b.yoe ?? 99),
+      };
+      const FILTER_IDS = ["f-from", "f-to", "f-score", "f-yoe", "f-unknown", "f-source", "f-sort"];
+      let jobs = [],
+        minDay = 0, // earliest job date (UTC ms); the date sliders count days from here
+        tab = "todo",
+        lastUndo = null,
+        toastTimer,
+        shownIds = [], // ids in on-screen order (for shift-click ranges)
+        lastPick = null;
+      const sel = new Set(); // selected ids; pruned to what's shown, so bulk never hits hidden jobs
+      const DAY = 864e5;
+      const $ = (s) => document.querySelector(s);
+      const esc = (s) =>
+        String(s ?? "").replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      // all dates compared as UTC midnight of their YYYY-MM-DD; posted, else when we found it
+      const day = (j) => Date.parse((j.posted || j.found_at || "").slice(0, 10));
+      const atDay = (i) => minDay + i * DAY;
+      const shortT = (t) => short(new Date(t).toISOString());
+      const short = (iso) => {
+        const t = Date.parse((iso || "").slice(0, 10));
+        return isNaN(t)
+          ? iso || ""
+          : new Date(t).toLocaleDateString(undefined, {
+              day: "numeric",
+              month: "short",
+              timeZone: "UTC",
+            });
+      };
+
+      async function load() {
+        try {
+          jobs = await (await fetch("/api/jobs")).json();
+          // ponytail: slider starts at the 5th-percentile date, not the oldest: a few years-old postings would squash
+          // the last month into a sliver. Left end = "no lower bound", so older jobs are still reachable.
+          const days = jobs.map(day).filter(isFinite).sort((a, b) => a - b);
+          minDay = days[Math.floor(days.length * 0.05)] ?? 0;
+          const span = Math.max(1, Math.round((days.at(-1) - minDay) / DAY));
+          for (const r of [$("#f-from"), $("#f-to")]) {
+            r.min = 0;
+            r.max = span;
+            r.step = 1;
+          }
+          $("#f-from").value = 0;
+          $("#f-to").value = span;
+          syncRange();
+          const sources = [...new Set(jobs.map((j) => j.source || ""))]
+            .filter(Boolean)
+            .sort();
+          $("#f-source").insertAdjacentHTML(
+            "beforeend",
+            sources
+              .map((s) => `<option value="${esc(s)}">${esc(s)}</option>`)
+              .join(""),
+          );
+          render();
+        } catch (e) {
+          $("#list").innerHTML =
+            `<p class="empty">Couldn't load jobs: ${esc(e.message)}. Is <code>crew.py serve</code> running?</p>`;
+        }
+      }
+
+      function filters() {
+        const v = (id) => $("#" + id).value;
+        const a = $("#f-from"),
+          b = $("#f-to");
+        return {
+          // 0 = no bound (thumb at its end)
+          from: +a.value > +a.min ? atDay(+a.value) : 0,
+          to: +b.value < +b.max ? atDay(+b.value) : 0,
+          score: +v("f-score"),
+          yoe: +v("f-yoe"),
+          unknown: $("#f-unknown").checked,
+          source: v("f-source"),
+          sort: v("f-sort"),
+        };
+      }
+
+      // active filters as removable chips: [label, ids to reset]
+      function chips(f) {
+        const out = [];
+        if (f.from || f.to)
+          out.push([
+            f.from && f.to
+              ? `Posted ${shortT(f.from)} – ${shortT(f.to)}`
+              : f.from
+                ? `Posted since ${shortT(f.from)}`
+                : `Posted until ${shortT(f.to)}`,
+            ["f-from", "f-to"],
+          ]);
+        if (f.score) out.push([`Score ${f.score}+`, ["f-score"]]);
+        if (f.yoe)
+          out.push([
+            `Asks ≤ ${f.yoe} yrs${f.unknown ? "" : ", stated only"}`,
+            ["f-yoe", "f-unknown"],
+          ]);
+        if (f.source) out.push([f.source, ["f-source"]]);
+        if (f.sort)
+          out.push([
+            `Sort: ${$("#f-sort").selectedOptions[0].text.toLowerCase()}`,
+            ["f-sort"],
+          ]);
+        return out;
+      }
+
+      function resetFilters(ids) {
+        for (const id of ids) {
+          const e = $("#" + id);
+          if (e.type === "checkbox") e.checked = true;
+          else if (e.type === "range") e.value = id === "f-to" ? e.max : e.min;
+          else e.value = "";
+        }
+        syncRange();
+        render();
+      }
+
+      function render() {
+        for (const t in TABS)
+          $("#n-" + t).textContent = jobs.filter(TABS[t]).length;
+        const q = $("#q").value.trim().toLowerCase(),
+          f = filters();
+        const shown = jobs.filter(
+          (j) =>
+            TABS[tab](j) &&
+            (!q ||
+              [j.company, j.role, j.location, j.source]
+                .join(" ")
+                .toLowerCase()
+                .includes(q)) &&
+            (!f.from || day(j) >= f.from) &&
+            (!f.to || day(j) <= f.to) &&
+            (!f.score || (j.score ?? 0) >= f.score) &&
+            (!f.yoe || (j.yoe == null ? f.unknown : j.yoe <= f.yoe)) &&
+            (!f.source || j.source === f.source),
+        );
+        if (SORTS[f.sort]) shown.sort(SORTS[f.sort]);
+        else if (tab === "applied")
+          shown.sort((a, b) =>
+            (b.applied_at || "").localeCompare(a.applied_at || ""),
+          );
+        shownIds = shown.map((j) => j.id);
+        for (const id of [...sel]) if (!shownIds.includes(id)) sel.delete(id);
+
+        $("#f-unknown").disabled = !f.yoe; // only means something with an experience limit
+        const c = chips(f);
+        $("#f-n").textContent = c.length || "";
+        $("#f-btn").classList.toggle("on", c.length > 0);
+        $("#chips").innerHTML = c
+          .map(
+            ([label], i) =>
+              `<button class="chip" data-chip="${i}" aria-label="Remove filter: ${esc(label)}">${esc(label)}<span aria-hidden="true">×</span></button>`,
+          )
+          .join("");
+        $("#chips")._c = c;
+        $("#shown-n").textContent =
+          `${shown.length} ${shown.length === 1 ? "job" : "jobs"}`;
+        $("#list").innerHTML = shown.length
+          ? shown.map(row).join("")
+          : `<p class="empty">Nothing here${q || c.length ? " for this search / these filters" : ""}.</p>`;
+        syncSel();
+        markCurrent();
+        renderPip();
+      }
+
+      function syncSel() {
+        const n = sel.size,
+          all = $("#sel-all");
+        all.checked = n > 0 && n === shownIds.length;
+        all.indeterminate = n > 0 && n < shownIds.length;
+        all.setAttribute(
+          "aria-label",
+          all.checked ? "Clear selection" : "Select all shown",
+        );
+        $("#bulk").hidden = !n;
+        $("#shown-n").hidden = $("#chips").hidden = !!n;
+        $("#sel-n").textContent = `${n} selected`;
+        $('[data-bulk="reopen"]').hidden = tab === "todo"; // nothing to reopen there
+        document.querySelectorAll(".job").forEach((c) => {
+          const on = sel.has(+c.dataset.id);
+          c.classList.toggle("is-picked", on);
+          c.querySelector(".pick").checked = on;
+        });
+      }
+
+      function row(j) {
+        const applied = j.status === "applied",
+          stale = isStale(j),
+          unfit = isUnsuitable(j);
+        const links = [
+          ...Object.entries(j.files || {}).map(
+            ([k, p]) =>
+              `<a href="/${esc(p)}" target="_blank">${esc(LINK_NAMES[k] || k)}</a>`,
+          ),
+        ]
+          .filter(Boolean)
+          .join("");
+        const mine = unfit
+          ? j.reason.slice(UNSUITABLE.length).replace(/^:\s*/, "") ||
+            "no reason given"
+          : "";
+        const why = [j.why, j.flags].filter(Boolean).join(" · ");
+        const name = `<span class="company">${esc(j.company)}</span><span class="role">${esc(j.role)}</span>`;
+        const title = j.url
+          ? `<a class="title" href="${esc(j.url)}" target="_blank" rel="noopener" title="Open posting: ${esc(j.role)}">${name}</a>`
+          : `<span class="title" title="${esc(j.role)}">${name}</span>`;
+        const meta = [
+          `<span class="pill ${esc(j.status)}">${esc(j.status)}</span>`,
+          j.location && `<span>${esc(j.location)}</span>`,
+          j.yoe != null && `<span>${j.yoe}+ yrs</span>`,
+          j.posted && `<span title="Posted">${esc(short(j.posted))}</span>`,
+          j.source && `<span>${esc(j.source)}</span>`,
+          links && `<span class="links">${links}</span>`,
+        ]
+          .filter(Boolean)
+          .join("");
+        const act = applied
+          ? `<span class="done">✓ ${esc(short(j.applied_at))}</span><button data-set="${back(j)}">Undo</button>`
+          : stale || unfit
+            ? `<span class="done closed">${stale ? "Stale" : "Unsuitable"}</span><button data-set="${back(j)}" data-reason="">Reopen</button>`
+            : `<button data-set="skipped" data-reason="${esc(STALE)}" title="Posting closed or paused">Stale</button><button data-ask title="Not a fit; scout learns from your reason">Unsuitable</button><button class="primary" data-set="applied">Applied</button>`;
+        return `<article class="job${applied ? " is-applied" : ""}${stale || unfit ? " is-closed" : ""}" data-id="${j.id}">
+    <input type="checkbox" class="pick" aria-label="Select ${esc(j.company)}, ${esc(j.role)}">
+    <div class="top">${j.score != null ? `<span class="score${j.score >= 7 ? " hi" : ""}" title="Score ${j.score}/10">${j.score}</span>` : ""}${title}</div>
+    <div class="act">${act}</div>
+    <div class="meta">${meta}</div>
+    ${mine || why ? `<div class="why" title="Click to expand">${mine ? `<b>You: ${esc(mine)}</b>${why ? " · " : ""}` : ""}${esc(why)}</div>` : ""}
+  </article>`;
+      }
+
+      async function setStatus(id, status, reason) {
+        const body = await save(id, status, reason);
+        render();
+        return body;
+      }
+
+      async function save(id, status, reason) {
+        // reason undefined = leave as is; null = clear
+        const payload = reason === undefined ? { status } : { status, reason };
+        const res = await fetch(`/api/jobs/${id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || res.statusText);
+        jobs[jobs.findIndex((j) => j.id === id)] = body;
+        return body;
+      }
+
+      // ponytail: one request per job, sequential (localhost, single-threaded server); a bulk endpoint if hundreds get slow
+      async function bulk(kind) {
+        const why = $("#bulk-why").value.trim();
+        const to = {
+          applied: () => ["applied", undefined],
+          stale: () => ["skipped", STALE],
+          unsuitable: () => [
+            "skipped",
+            why ? `${UNSUITABLE}: ${why}` : UNSUITABLE,
+          ],
+          reopen: (j) => [back(j), null],
+        }[kind];
+        const targets = jobs.filter((j) => sel.has(j.id));
+        const before = targets.map((j) => [j.id, j.status, j.reason ?? null]);
+        const btns = document.querySelectorAll("#bulk button");
+        btns.forEach((b) => (b.disabled = true));
+        let failed = 0;
+        for (const j of targets)
+          try {
+            await save(j.id, ...to(j));
+          } catch {
+            failed++;
+          }
+        btns.forEach((b) => (b.disabled = false));
+        $("#bulk-why").value = "";
+        sel.clear();
+        render();
+        const done = targets.length - failed;
+        toast(
+          `${kind === "reopen" ? "Reopened" : `Marked ${kind}:`} ${done} job${done === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}`,
+          async () => {
+            for (const [id, s, r] of before) await save(id, s, r);
+            render();
+          },
+        );
+      }
+
+      function toast(msg, undo) {
+        $("#toast-msg").textContent = msg;
+        lastUndo = undo;
+        $("#toast-undo").style.display = undo ? "" : "none";
+        $("#toast").style.display = "flex";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          $("#toast").style.display = "none";
+          lastUndo = null;
+        }, 10000);
+      }
+
+      // ---------- copy-my-links buttons (urls come from agents/profile.md via /api/me)
+      const COPY_ICON = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>`;
+      let quickHtml = "",
+        me = { links: [], fields: [] }; // from agents/profile.md via /api/me
+      fetch("/api/me")
+        .then((r) => r.json())
+        .then((data) => {
+          me = data;
+          quickHtml = me.links
+            .map(
+              (l) =>
+                `<button data-copy="${esc(l.url)}" title="Copy ${esc(l.url)}" aria-label="Copy ${esc(l.name)} link">${COPY_ICON}<span>${esc(l.name)}</span></button>`,
+            )
+            .join("");
+          $("#quick").innerHTML = quickHtml;
+          renderPip();
+        })
+        .catch(() => {});
+
+      // copy into the clipboard of whichever window was clicked (main page or the floating mini tracker)
+      async function copyText(text, doc = document) {
+        try {
+          await doc.defaultView.navigator.clipboard.writeText(text);
+        } catch {
+          // clipboard API blocked (e.g. window not focused): fall back to a hidden textarea
+          const t = Object.assign(doc.createElement("textarea"), { value: text });
+          doc.body.append(t);
+          t.select();
+          doc.execCommand("copy");
+          t.remove();
+        }
+      }
+      async function copyButton(b) {
+        await copyText(b.dataset.copy, b.ownerDocument);
+        const label = b.querySelector("span"),
+          before = label?.textContent;
+        b.classList.add("ok");
+        if (label && b.closest(".quick")) label.textContent = "Copied";
+        setTimeout(() => {
+          b.classList.remove("ok");
+          if (label) label.textContent = before;
+        }, 1200);
+      }
+      $("#quick").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-copy]");
+        if (b) copyButton(b);
+      });
+
+      // ---------- posting links: a side window on the right half of the screen (one window, reused),
+      // or a normal tab while the mini tracker floats. Cmd/Ctrl/Shift/middle-click keep the browser default.
+      // native "Job files" shelf (agents/shelf.swift, run by the server): holds the current job's resume + cover
+      // as real files, so they drag into any upload field. Browsers can't do that from a web page.
+      function syncShelf() {
+        const j = jobs.find((x) => x.id === current);
+        if (!j) return;
+        const files = Object.entries(j.files || {})
+          .filter(([k]) => k !== "Packet")
+          .map(([k, p]) => ({ label: LINK_NAMES[k] || k, path: p }));
+        fetch("/api/shelf", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: `${j.company} · ${j.role}`, files }),
+        }).catch(() => {}); // ponytail: shelf is a convenience; the floater's Finder/Path buttons still work without it
+      }
+
+      function openPosting(url) {
+        if (pip) return window.open(url, "_blank", "noopener");
+        const w = Math.round(screen.availWidth / 2);
+        const win = window.open(
+          "",
+          "job-posting",
+          `popup,width=${w},height=${screen.availHeight},left=${(screen.availLeft ?? 0) + w},top=${screen.availTop ?? 0}`,
+        );
+        if (!win) return window.open(url, "_blank", "noopener"); // popup blocked
+        try {
+          win.opener = null; // the job site can't reach back into this page
+        } catch {} // window already on another site: its opener was cut the first time
+        win.location = url;
+        win.focus();
+      }
+
+      // ---------- floating mini tracker: Document Picture-in-Picture (desktop Chrome/Edge 116+), always on top.
+      // Shows the job whose title was clicked last: resume/cover (Finder / path / open), Mark applied, and one copy row per
+      // form field (profile.md), link, and the packet's "Why <company>" paragraph.
+      let pip = null,
+        current = null; // job id shown in the mini tracker
+      const packets = {}; // packet path -> parsed packet (cache)
+
+      // packet md -> [{title, items:[{k, v}]}]: "## Section" headings, "- Label: value" lines, other lines as plain items
+      function parsePacket(md) {
+        const out = [];
+        let sec = null;
+        for (const raw of md.split("\n")) {
+          const line = raw.replace(/\*\*/g, "").trimEnd();
+          if (!line.trim() || /^#\s/.test(line)) continue;
+          const h = line.match(/^##+\s+(.*)/);
+          if (h) {
+            out.push((sec = { title: h[1], items: [] }));
+            continue;
+          }
+          if (!sec) out.push((sec = { title: "", items: [] }));
+          const kv = line.match(/^\s*[-*]\s+([^:]{1,80}?):\s+(.+)/);
+          const bullet = /^\s*[-*]\s+/.test(line);
+          const last = sec.items.at(-1);
+          if (kv) sec.items.push({ k: kv[1], v: kv[2] });
+          else if (!bullet && last && !last.k) last.v += "\n" + line.trim(); // paragraph continues
+          else sec.items.push({ k: "", v: line.replace(/^\s*[-*]\s+/, "") });
+        }
+        return out;
+      }
+
+      async function packetFor(j) {
+        const p = j?.files?.Packet;
+        if (!p) return null;
+        if (!(p in packets))
+          packets[p] = await fetch("/" + p)
+            .then((r) => (r.ok ? r.text() : ""))
+            .then(parsePacket)
+            .catch(() => []);
+        return packets[p];
+      }
+
+      function markCurrent() {
+        document
+          .querySelectorAll(".job")
+          .forEach((c) => c.classList.toggle("is-current", !!pip && +c.dataset.id === current));
+      }
+
+      const copyRow = (k, v, extra = "") =>
+        `<button class="m-item${extra}" data-copy="${esc(v)}" title="Click to copy">${k ? `<span class="k">${esc(k)}</span>` : ""}<span class="v">${esc(v)}</span><span class="c">${COPY_ICON}</span></button>`;
+      const DOC_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`;
+
+      async function renderPip() {
+        if (!pip) return;
+        const doc = pip.document,
+          j = jobs.find((x) => x.id === current);
+        // fields that don't depend on the job: name, email, phone, CTC (digits only), links
+        const mine =
+          `<h3>Me</h3>` +
+          me.fields.map((f) => copyRow(f.name, f.value)).join("") +
+          (me.links.length ? `<h3>Links</h3>` + me.links.map((l) => copyRow(l.name, l.url)).join("") : "");
+        if (!j) {
+          doc.body.innerHTML = `<p class="m-empty">Click a job title in the tracker: its posting opens in a tab, and its resume and "why" show up here.</p>
+            <div class="m-list">${mine}</div>`;
+          return;
+        }
+        const docs = Object.entries(j.files || {}).filter(([k]) => k !== "Packet");
+        const secs = await packetFor(j);
+        if (j.id !== current || !pip) return; // another job was picked while loading
+        const why = secs?.find((s) => /^why\b/i.test(s.title));
+        const whyText = why?.items.map((it) => (it.k ? `${it.k}: ${it.v}` : it.v)).join("\n");
+        // ponytail: browsers won't hand a page-made file to another site's upload field, so the tile opens Finder
+        // with the PDF selected (drag it from there), or copies its path for the picker's ⌘⇧G box
+        const tiles = docs.length
+          ? docs
+              .map(
+                ([k, p]) =>
+                  `<div class="m-file"><button class="m-reveal" data-reveal="${esc(p)}" title="Show in Finder, then drag it into the upload field">${DOC_ICON}<span><b>${esc(k)}</b><small>Show in Finder</small></span></button><button class="m-mini" data-copy="${esc(`${me.root}/${p}`)}" title="Copy file path. In the upload picker: ⌘⇧G, paste, Enter">Path</button><a class="m-mini" href="${esc(location.origin)}/${esc(p)}" target="_blank" title="Open PDF">↗</a></div>`,
+              )
+              .join("") // absolute href: the mini window's document is about:blank
+          : `<span class="m-note">No resume yet (tailor hasn't packaged this job).</span>`;
+        doc.body.innerHTML = `<div class="m-head">
+            <div class="m-title">${j.score != null ? `<span class="score${j.score >= 7 ? " hi" : ""}">${j.score}</span>` : ""}<a href="${esc(j.url || "#")}" target="_blank" rel="noopener"><b>${esc(j.company)}</b> ${esc(j.role)} ↗</a>
+              <span class="act">${
+                j.status === "applied"
+                  ? `<span class="done">✓ Applied</span><button data-mini="${back(j)}">Undo</button>`
+                  : isStale(j)
+                    ? `<span class="done closed">Stale</span><button data-mini="${back(j)}" data-reason="">Reopen</button>`
+                    : `<button data-mini="skipped" data-reason="${esc(STALE)}" title="Posting closed or paused">Stale</button><button class="primary" data-mini="applied">Mark applied</button>`
+              }</span></div>
+            <div class="m-files">${tiles}</div>
+          </div>
+          <div class="m-list">${mine}<h3>Why ${esc(j.company)}</h3>${
+            whyText
+              ? copyRow("", whyText, /ASK USER/.test(whyText) ? " ask" : "")
+              : `<p class="m-note">No "why" paragraph in this job's packet yet.</p>`
+          }</div>`;
+      }
+
+      async function openPip() {
+        if (pip) return pip.focus();
+        pip = await documentPictureInPicture.requestWindow({ width: 380, height: 620 });
+        const doc = pip.document;
+        doc.title = "Job Tracker (mini)";
+        doc.head.append(document.querySelector("style").cloneNode(true));
+        doc.body.className = "mini";
+        doc.body.addEventListener("click", async (e) => {
+          const c = e.target.closest("[data-copy]");
+          if (c) return copyButton(c);
+          const r = e.target.closest("[data-reveal]");
+          if (r)
+            return fetch("/api/reveal", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ path: r.dataset.reveal }),
+            }).catch(() => toast("Couldn't open Finder: is crew.py serve running?"));
+          const m = e.target.closest("[data-mini]");
+          if (!m) return;
+          // back to the tracker tab: must run synchronously in the click (Chrome lets a PiP window focus its opener
+          // only while the click's user activation is live, i.e. before the first await)
+          const to = m.dataset.mini,
+            reason = "reason" in m.dataset ? m.dataset.reason || null : undefined; // undefined = keep, null = clear
+          const done = to === "applied" ? "applied" : reason ? "stale" : null;
+          if (done) window.focus();
+          m.disabled = true;
+          const j = jobs.find((x) => x.id === current),
+            prev = j.status,
+            prevReason = j.reason ?? null;
+          try {
+            await setStatus(current, to, reason);
+            if (done) toast(`Marked ${j.company} ${done}`, () => setStatus(j.id, prev, prevReason));
+          } catch (err) {
+            m.disabled = false;
+            toast(`Couldn't save: ${err.message}`);
+          }
+        });
+        pip.addEventListener("pagehide", () => {
+          pip = null;
+          markCurrent();
+        });
+        markCurrent();
+        renderPip();
+      }
+      if ("documentPictureInPicture" in window) {
+        $("#pip-btn").hidden = false;
+        $("#pip-btn").addEventListener("click", () =>
+          openPip().catch((err) => toast(`Couldn't open mini tracker: ${err.message}`)),
+        );
+      }
+
+      // ---------- events
+      $("#list").addEventListener("click", async (e) => {
+        const title = e.target.closest("a.title");
+        if (title) {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+          e.preventDefault();
+          current = +title.closest(".job").dataset.id;
+          markCurrent();
+          renderPip();
+          syncShelf();
+          return openPosting(title.href);
+        }
+        if (e.target.classList.contains("pick")) {
+          const id = +e.target.closest(".job").dataset.id,
+            on = e.target.checked;
+          const i = shownIds.indexOf(id),
+            k = shownIds.indexOf(lastPick);
+          const range =
+            e.shiftKey && k >= 0
+              ? shownIds.slice(Math.min(i, k), Math.max(i, k) + 1)
+              : [id];
+          range.forEach((x) => (on ? sel.add(x) : sel.delete(x)));
+          lastPick = id;
+          return syncSel();
+        }
+        const why = e.target.closest(".why");
+        if (why) return why.classList.toggle("open");
+        if (e.target.closest(".ask button[type=button]")) return render();
+        const ask = e.target.closest("button[data-ask]");
+        if (ask) {
+          const card = ask.closest(".job");
+          if (!card.querySelector(".ask"))
+            card.insertAdjacentHTML(
+              "beforeend",
+              `<form class="ask"><span class="combo"><input name="why" data-combo maxlength="200" aria-label="Why is it unsuitable?" placeholder="Why unsuitable? Scout learns from this (optional)"></span><button>Save</button><button type="button">Cancel</button></form>`,
+            );
+          return card.querySelector(".ask input").focus();
+        }
+        const btn = e.target.closest("button[data-set]");
+        if (!btn) return;
+        const id = +btn.closest(".job").dataset.id,
+          job = jobs.find((j) => j.id === id),
+          to = btn.dataset.set;
+        const prev = job.status,
+          prevReason = job.reason ?? null;
+        const reason =
+          "reason" in btn.dataset ? btn.dataset.reason || null : undefined;
+        btn.disabled = true;
+        try {
+          await setStatus(id, to, reason);
+          const msg =
+            to === "applied"
+              ? `Marked ${job.company} applied`
+              : reason
+                ? `Marked ${job.company} stale`
+                : `${job.company} moved back to ${to}`;
+          toast(msg, () => setStatus(id, prev, prevReason));
+        } catch (err) {
+          btn.disabled = false;
+          toast(`Couldn't save: ${err.message}`);
+        }
+      });
+
+      $("#list").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target,
+          id = +form.closest(".job").dataset.id,
+          job = jobs.find((j) => j.id === id),
+          text = form.why.value.trim();
+        const prev = job.status,
+          prevReason = job.reason ?? null;
+        form.querySelector("button").disabled = true;
+        try {
+          await setStatus(
+            id,
+            "skipped",
+            text ? `${UNSUITABLE}: ${text}` : UNSUITABLE,
+          );
+          toast(`Marked ${job.company} unsuitable`, () =>
+            setStatus(id, prev, prevReason),
+          );
+        } catch (err) {
+          form.querySelector("button").disabled = false;
+          toast(`Couldn't save: ${err.message}`);
+        }
+      });
+
+      $("#toast-undo").addEventListener("click", async () => {
+        const u = lastUndo;
+        $("#toast").style.display = "none";
+        if (u)
+          try {
+            await u();
+          } catch (err) {
+            toast(`Undo failed: ${err.message}`);
+          }
+      });
+
+      $("#bulk").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-bulk]");
+        if (!b) return;
+        if (b.dataset.bulk === "clear") {
+          sel.clear();
+          return syncSel();
+        }
+        bulk(b.dataset.bulk);
+      });
+      $("#bulk-why").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") bulk("unsuitable");
+      });
+
+      // ---------- reason dropdown for every input[data-combo]: suggestions filtered as you type,
+      // ↑/↓ to move, Enter or click to pick, Esc to close. Free text still allowed.
+      const REASONS = [
+        "backend-heavy / not frontend",
+        "too senior (staff/architect)",
+        "too junior",
+        "wrong location / onsite only",
+        "company not interesting",
+        "services / outsourcing company",
+        "contract / freelance",
+        "stack mismatch",
+        "pay too low",
+      ];
+      let comboN = 0;
+      function comboOpen(input) {
+        let ul = input.nextElementSibling;
+        if (!ul?.matches(".combo-list")) {
+          ul = Object.assign(document.createElement("ul"), {
+            className: "combo-list",
+            id: `combo-${++comboN}`,
+          });
+          ul.setAttribute("role", "listbox");
+          input.after(ul);
+          input.setAttribute("role", "combobox");
+          input.setAttribute("aria-autocomplete", "list");
+          input.setAttribute("aria-controls", ul.id);
+          input.autocomplete = "off";
+        }
+        const q = input.value.trim().toLowerCase();
+        const hits = REASONS.filter((r) => r.includes(q) && r !== q);
+        ul.innerHTML = hits
+          .map((r, i) => `<li role="option" id="${ul.id}-${i}" aria-selected="false">${esc(r)}</li>`)
+          .join("");
+        ul.hidden = !hits.length;
+        input.setAttribute("aria-expanded", hits.length > 0);
+        input.removeAttribute("aria-activedescendant");
+      }
+      function comboClose(input) {
+        const ul = input.nextElementSibling;
+        if (ul?.matches(".combo-list")) ul.hidden = true;
+        input.setAttribute("aria-expanded", false);
+        input.removeAttribute("aria-activedescendant");
+      }
+      const isCombo = (el) => el?.matches?.("input[data-combo]");
+      document.addEventListener("focusin", (e) => isCombo(e.target) && comboOpen(e.target));
+      document.addEventListener("input", (e) => isCombo(e.target) && comboOpen(e.target));
+      document.addEventListener("focusout", (e) => isCombo(e.target) && comboClose(e.target));
+      // capture phase: runs before the form's submit / the bulk box's own Enter handler, so picking doesn't also submit
+      document.addEventListener(
+        "keydown",
+        (e) => {
+          const input = e.target;
+          if (!isCombo(input)) return;
+          const ul = input.nextElementSibling;
+          if (!ul?.matches(".combo-list") || ul.hidden) {
+            if (e.key === "ArrowDown") comboOpen(input);
+            return;
+          }
+          const opts = [...ul.children],
+            cur = opts.findIndex((o) => o.getAttribute("aria-selected") === "true");
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const next =
+              e.key === "ArrowDown" ? (cur + 1) % opts.length : cur <= 0 ? opts.length - 1 : cur - 1;
+            opts.forEach((o, i) => o.setAttribute("aria-selected", i === next));
+            opts[next].scrollIntoView({ block: "nearest" });
+            input.setAttribute("aria-activedescendant", opts[next].id);
+          } else if (e.key === "Enter" && cur >= 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            input.value = opts[cur].textContent;
+            comboClose(input);
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            comboClose(input);
+          }
+        },
+        true,
+      );
+      // mousedown, not click: keeps focus in the input (no blur/close before the pick lands)
+      document.addEventListener("mousedown", (e) => {
+        const li = e.target.closest(".combo-list li");
+        if (!li) return;
+        e.preventDefault();
+        const input = li.parentElement.previousElementSibling;
+        input.value = li.textContent;
+        comboClose(input);
+      });
+      $("#sel-all").addEventListener("change", (e) => {
+        if (e.target.checked) shownIds.forEach((id) => sel.add(id));
+        else sel.clear();
+        syncSel();
+      });
+      $("#chips").addEventListener("click", (e) => {
+        const c = e.target.closest("[data-chip]");
+        if (c) resetFilters($("#chips")._c[+c.dataset.chip][1]);
+      });
+
+      for (const id of FILTER_IDS) $("#" + id).addEventListener("change", render);
+      // dual slider: thumbs can't cross; label + fill follow; filter live while dragging
+      function syncRange(moved) {
+        const a = $("#f-from"),
+          b = $("#f-to");
+        if (+a.value > +b.value)
+          moved === b ? (a.value = b.value) : (b.value = a.value);
+        const max = +a.max || 1;
+        $("#d-fill").style.left = `${(a.value / max) * 100}%`;
+        $("#d-fill").style.right = `${100 - (b.value / max) * 100}%`;
+        a.style.zIndex = +a.value === +a.max ? 2 : ""; // both at the end: keep the "from" thumb grabbable
+        const open = +a.value === +a.min;
+        $("#d-out").textContent =
+          `${open ? `Any time up to` : `${shortT(atDay(+a.value))} –`} ${shortT(atDay(+b.value))}`;
+      }
+      for (const r of [$("#f-from"), $("#f-to")])
+        r.addEventListener("input", () => {
+          syncRange(r);
+          render();
+        });
+      $("#f-clear").addEventListener("click", () => resetFilters(FILTER_IDS));
+      // place the popover under the filter button, right-aligned to it
+      $("#filters").addEventListener("toggle", (e) => {
+        if (e.newState !== "open") return;
+        const r = $("#f-btn").getBoundingClientRect(),
+          p = e.target;
+        p.style.top = `${r.bottom + 6}px`;
+        p.style.left = `${Math.max(8, Math.min(r.right - p.offsetWidth, innerWidth - p.offsetWidth - 8))}px`;
+      });
+
+      document.querySelectorAll(".tabs button").forEach((b) =>
+        b.addEventListener("click", () => {
+          tab = b.dataset.tab;
+          document
+            .querySelectorAll(".tabs button")
+            .forEach((x) => x.setAttribute("aria-pressed", x === b));
+          render();
+        }),
+      );
+      $("#q").addEventListener("input", render);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "/" && !e.target.closest("input, select, textarea")) {
+          e.preventDefault();
+          $("#q").focus();
+        }
+      });
+      load();
+    </script>
+  </body>
+</html>
