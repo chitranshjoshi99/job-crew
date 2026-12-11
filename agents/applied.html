@@ -1079,13 +1079,13 @@
 
     <form id="settings" popover aria-labelledby="s-title">
       <h2 id="s-title">Scout settings</h2>
-      <p class="note">What scout looks for. Applies from its next run; empty text fields fall back to profile.md Targeting.</p>
+      <p class="note">All optional: leave a field blank (or no level ticked) and scout searches wide there. Applies from its next run.</p>
       <div class="fgrid">
         <span>Experience</span>
         <div class="row">
-          <input type="number" name="min_years" min="0" max="40" required aria-label="Minimum years" />
+          <input type="number" name="min_years" min="0" max="40" placeholder="Any" aria-label="Minimum years" />
           –
-          <input type="number" name="max_years" min="0" max="40" required aria-label="Maximum years" />
+          <input type="number" name="max_years" min="0" max="40" placeholder="Any" aria-label="Maximum years" />
           yrs
         </div>
         <span id="s-lv">Levels</span>
@@ -1096,11 +1096,11 @@
         <textarea id="s-locs" name="locations" maxlength="1000" placeholder="Bengaluru, Gurugram, Pune"></textarea>
         <label class="check"><input type="checkbox" name="remote" /> Include remote</label>
         <label for="s-pay">Min pay</label>
-        <div class="row"><input type="number" id="s-pay" name="min_pay_lpa" min="0" max="1000" required /> LPA, where stated (0 = any)</div>
+        <div class="row"><input type="number" id="s-pay" name="min_pay_lpa" min="0" max="1000" placeholder="Any" /> LPA, where stated</div>
         <label for="s-age">Posted within</label>
-        <div class="row"><input type="number" id="s-age" name="max_age_days" min="1" max="60" required /> days</div>
+        <div class="row"><input type="number" id="s-age" name="max_age_days" min="1" max="60" placeholder="Any" /> days</div>
         <label for="s-score">Keep score</label>
-        <div class="row"><input type="number" id="s-score" name="min_score" min="1" max="10" required /> and up (out of 10)</div>
+        <div class="row"><input type="number" id="s-score" name="min_score" min="1" max="10" placeholder="5" /> and up (out of 10)</div>
         <label for="s-skip">Skip</label>
         <textarea id="s-skip" name="skip" maxlength="1000" placeholder="Angular-only, IT services, contract roles"></textarea>
       </div>
@@ -1957,7 +1957,7 @@
           for (const el of sForm.elements) {
             if (!el.name || el.name === "levels") continue;
             if (el.type === "checkbox") el.checked = s[el.name];
-            else el.value = s[el.name];
+            else el.value = s[el.name] ?? ""; // null = not set
           }
         } catch {
           $("#s-msg").textContent = "Couldn't load settings";
@@ -1966,7 +1966,7 @@
       sForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = sForm.elements,
-          num = (n) => +f[n].value;
+          num = (n) => (f[n].value.trim() === "" ? null : +f[n].value); // blank = not set = no limit
         const body = {
           min_years: num("min_years"),
           max_years: num("max_years"),

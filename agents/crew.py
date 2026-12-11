@@ -124,23 +124,24 @@ LEVELS = ("junior", "mid", "senior", "lead", "staff", "principal", "manager")
 
 # ------------------------------------------------------------------ search settings (tracker page ⚙ → agents/settings.json)
 SETTINGS_FILE = HERE / "settings.json"  # git-ignored: personal
-SETTINGS_DEFAULT = {"min_years": 0, "max_years": 30, "levels": ["mid", "senior", "lead"], "titles": "", "locations": "",
-                    "remote": True, "min_pay_lpa": 0, "max_age_days": 7, "min_score": 5, "skip": ""}
+# every field optional: None / "" / [] = not set = no limit, scout searches wide with its default queries
+SETTINGS_DEFAULT = {"min_years": None, "max_years": None, "levels": [], "titles": "", "locations": "",
+                    "remote": True, "min_pay_lpa": None, "max_age_days": None, "min_score": None, "skip": ""}
 SETTINGS_INT = {"min_years": (0, 40), "max_years": (0, 40), "min_pay_lpa": (0, 1000), "max_age_days": (1, 60), "min_score": (1, 10)}
 
 
-def settings_check(body):
-    """Validated settings from a partial update (unknown keys refused), else (None, error)."""
-    s = {**load_settings(), **body}
+def settings_check(body, current):
+    """Validated settings from a partial update over current (unknown keys refused), else (None, error)."""
+    s = {**current, **body}
     if set(body) - set(SETTINGS_DEFAULT):
         return None, f"unknown settings: {', '.join(sorted(set(body) - set(SETTINGS_DEFAULT)))}"
     for k, (lo, hi) in SETTINGS_INT.items():
-        if type(s[k]) is not int or not lo <= s[k] <= hi:
-            return None, f"{k} must be a whole number {lo}–{hi}"
-    if s["min_years"] > s["max_years"]:
+        if s[k] is not None and (type(s[k]) is not int or not lo <= s[k] <= hi):
+            return None, f"{k} must be empty or a whole number {lo}–{hi}"
+    if None not in (s["min_years"], s["max_years"]) and s["min_years"] > s["max_years"]:
         return None, "min years can't be above max years"
-    if not isinstance(s["levels"], list) or not s["levels"] or set(s["levels"]) - set(LEVELS):
-        return None, f"levels: pick at least one of {', '.join(LEVELS)}"
+    if not isinstance(s["levels"], list) or set(s["levels"]) - set(LEVELS):
+        return None, f"levels must be a list from {', '.join(LEVELS)}"
     if type(s["remote"]) is not bool:
         return None, "remote must be true or false"
     for k in ("titles", "locations", "skip"):
@@ -163,10 +164,10 @@ def save_settings(body, path=None):
     """Returns (http code, body)."""
     if not isinstance(body, dict):
         return 400, {"error": "send a JSON object"}
-    s, err = settings_check(body)
+    path = path or SETTINGS_FILE
+    s, err = settings_check(body, load_settings(path))
     if err:
         return 400, {"error": err}
-    path = path or SETTINGS_FILE
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-")
     with os.fdopen(fd, "w") as fh:
         json.dump(s, fh, indent=2)
@@ -175,16 +176,20 @@ def save_settings(body, path=None):
 
 
 def settings_text(s):
-    """What scout reads (`crew.py settings`)."""
+    """What scout reads (`crew.py settings`). 'not set' = no limit there: search wide with the default queries."""
+    lo, hi = s["min_years"], s["max_years"]
+    years = ("not set" if lo is None and hi is None else
+             f"{lo or 0}–{hi if hi is not None else 'any'} yrs" + (f" (skip jobs whose minimum ask is above {hi})" if hi is not None else ""))
+    off = [lv for lv in LEVELS if lv not in s["levels"]]
     return "\n".join([
-        f"Experience: {s['min_years']}–{s['max_years']} yrs (skip jobs whose minimum ask is above {s['max_years']})",
-        f"Levels allowed: {', '.join(s['levels'])} (skip any other: {', '.join(lv for lv in LEVELS if lv not in s['levels']) or 'none'})",
-        f"Titles to search: {s['titles'] or '(see profile.md Targeting)'}",
-        f"Locations: {s['locations'] or '(see profile.md Targeting)'}{' + remote' if s['remote'] else ' (no remote)'}",
-        f"Minimum pay: {str(s['min_pay_lpa']) + ' LPA where stated' if s['min_pay_lpa'] else 'none'}",
-        f"Posted within: {s['max_age_days']} days",
-        f"Keep score: {s['min_score']}+",
-        f"Skip: {s['skip'] or '(see profile.md Targeting)'}",
+        f"Experience: {years}",
+        f"Levels allowed: {', '.join(s['levels']) + ' (skip any other: ' + ', '.join(off) + ')' if s['levels'] and off else 'not set (any level)'}",
+        f"Titles to search: {s['titles'] or 'not set (default queries)'}",
+        f"Locations: {s['locations'] or 'not set (any)'}{'' if s['remote'] else ' (no remote)'}",
+        f"Minimum pay: {str(s['min_pay_lpa']) + ' LPA where stated' if s['min_pay_lpa'] else 'not set'}",
+        f"Posted within: {str(s['max_age_days']) + ' days' if s['max_age_days'] else 'not set (default windows)'}",
+        f"Keep score: {str(s['min_score']) + '+' if s['min_score'] else 'not set (default 5+)'}",
+        f"Skip: {s['skip'] or 'not set'}",
     ])
 INDIA = re.compile(r"india|bengaluru|bangalore|gurugram|gurgaon|noida|delhi|ncr|hyderabad|pune|mumbai|chennai", re.I)
 REMOTE = re.compile(r"remote|anywhere|apac|asia", re.I)
@@ -202,10 +207,10 @@ def wanted(title, location, jd="", s=SETTINGS_DEFAULT):
         return False
     if not TITLE_OK.search(title) or TITLE_BAD.search(title):
         return False
-    if any(rx.search(title) for lv, rx in LEVEL_RE.items() if lv not in s["levels"]):
+    if s["levels"] and any(rx.search(title) for lv, rx in LEVEL_RE.items() if lv not in s["levels"]):
         return False
     asks = yoe(jd)
-    return not (asks and asks > s["max_years"])
+    return not (asks and s["max_years"] is not None and asks > s["max_years"])
 
 
 def get(url):
@@ -682,9 +687,13 @@ def selftest():
     assert wanted("Senior Frontend Engineer", "Remote")
     assert wanted("Frontend Engineer", "Singapore / Bengaluru")
     assert not wanted("Senior Frontend Engineer", "Remote - US")
-    assert not wanted("Frontend Intern", "Bengaluru")
-    assert not wanted("Staff Frontend Engineer", "Bengaluru")
-    assert not wanted("Software Engineer I, Frontend", "Bengaluru")
+    mid_up = {**SETTINGS_DEFAULT, "levels": ["mid", "senior", "lead"]}
+    assert not wanted("Frontend Intern", "Bengaluru", "", mid_up)
+    assert not wanted("Staff Frontend Engineer", "Bengaluru", "", mid_up)
+    assert not wanted("Software Engineer I, Frontend", "Bengaluru", "", mid_up)
+    # nothing set = wide: every level and any years pass
+    assert wanted("Staff Frontend Engineer", "Bengaluru") and wanted("Frontend Intern", "Bengaluru")
+    assert wanted("Senior Frontend Engineer", "Bengaluru", "Needs 12+ years of experience")
     assert not wanted("Full Stack Engineer (Backend heavy)", "Bengaluru")
     assert wanted("Senior Software Engineer II, Frontend", "Bengaluru")
     assert not wanted("Backend Engineer", "Bengaluru")
@@ -737,7 +746,12 @@ def selftest():
         sp = bd / "s.json"
         assert load_settings(sp) == SETTINGS_DEFAULT
         assert save_settings({"min_years": 5, "max_years": 3}, sp)[0] == 400
-        assert save_settings({"levels": []}, sp)[0] == 400 and save_settings({"levels": ["boss"]}, sp)[0] == 400
+        assert save_settings({"levels": ["boss"]}, sp)[0] == 400 and save_settings({"levels": "senior"}, sp)[0] == 400
+        assert save_settings({"min_years": None, "max_years": 3, "levels": [], "min_score": None}, sp)[0] == 200  # blanks ok
+        assert save_settings({"min_years": 4, "max_years": None}, sp)[0] == 200
+        assert "Levels allowed: not set (any level)" in settings_text(SETTINGS_DEFAULT)
+        assert "Experience: not set" in settings_text(SETTINGS_DEFAULT) and "Experience: 4–any yrs" in settings_text(load_settings(sp))
+        sp.unlink()
         assert save_settings({"min_score": "7"}, sp)[0] == 400 and save_settings({"hack": 1}, sp)[0] == 400
         assert save_settings([], sp)[0] == 400
         code, s = save_settings({"max_years": 6, "levels": ["staff", "senior"], "remote": False}, sp)
