@@ -480,121 +480,46 @@
         margin-left: auto;
         flex: none;
       }
-      .m-files {
-        display: grid;
-        gap: 5px;
-      }
-      .m-file {
-        display: flex;
-        gap: 4px;
-        align-items: stretch;
-      }
-      .m-reveal {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        gap: 7px;
-        align-items: center;
-        padding: 5px 8px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--bg);
-        text-align: left;
-        cursor: pointer;
-      }
-      .m-reveal:hover {
-        border-color: var(--accent);
-        background: var(--accent-soft);
-      }
-      .m-reveal svg {
-        flex: none;
-        color: var(--accent);
-      }
-      .m-reveal span {
-        min-width: 0;
-        display: grid;
-      }
-      .m-mini {
-        display: grid;
-        place-items: center;
-        padding: 0 9px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: none;
-        color: var(--muted);
-        font-size: 12px;
-        text-decoration: none;
-        cursor: pointer;
-      }
-      .m-mini:hover {
-        color: var(--ink);
-        border-color: var(--muted);
-      }
-      .m-mini.ok {
-        color: var(--ok);
-        border-color: var(--ok);
-      }
-      .m-reveal small {
-        color: var(--muted);
-        font-size: 11px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
       .m-note {
         color: var(--muted);
         font-size: 12px;
         margin: 4px 6px;
       }
-      .m-list {
-        overflow: auto;
+      .m-tiles {
         flex: 1;
-        padding: 4px 8px 16px;
+        overflow: auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 6px;
+        padding: 10px 12px 16px;
       }
-      .m-list h3 {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--muted);
-        margin: 10px 4px 3px;
-      }
-      .m-item {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 0 8px;
-        width: 100%;
+      .m-tile {
+        max-width: 100%;
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--ink);
         text-align: left;
-        padding: 4px 6px;
-        border: 0;
-        border-radius: 6px;
-        background: none;
+        overflow-wrap: anywhere;
         cursor: copy;
       }
-      .m-item:hover {
+      .m-tile:hover {
+        border-color: var(--accent);
         background: var(--accent-soft);
       }
-      .m-item .k {
-        grid-column: 1 / -1;
-        color: var(--muted);
-        font-size: 11.5px;
-      }
-      .m-item .v {
+      .m-tile.wide {
+        flex-basis: 100%;
         white-space: pre-wrap;
+        line-height: 1.45;
       }
-      .m-item .c {
-        color: var(--muted);
-        align-self: start;
-        opacity: 0;
-      }
-      .m-item:hover .c {
-        opacity: 1;
-      }
-      .m-item.ok .c {
-        opacity: 1;
-        color: var(--ok);
-      }
-      .m-item.ask .v {
+      .m-tile.ask {
         color: var(--warn);
+      }
+      .m-tile.ok {
+        border-color: var(--ok);
+        color: var(--ok);
       }
       .m-empty {
         color: var(--muted);
@@ -1601,39 +1526,26 @@
           .forEach((c) => c.classList.toggle("is-current", !!pip && +c.dataset.id === current));
       }
 
-      const copyRow = (k, v, extra = "") =>
-        `<button class="m-item${extra}" data-copy="${esc(v)}" title="Click to copy">${k ? `<span class="k">${esc(k)}</span>` : ""}<span class="v">${esc(v)}</span><span class="c">${COPY_ICON}</span></button>`;
-      const DOC_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`;
+      // one copy tile per value: shows the value (links show the platform name), field name only as the hover tooltip;
+      // click copies. Resume/cover live in the native "Job files" shelf (shelf.swift), not here.
+      const tile = (name, value, shown = value, extra = "") =>
+        `<button class="m-tile${extra}" data-copy="${esc(value)}" title="${esc(name)}: click to copy">${esc(shown)}</button>`;
 
       async function renderPip() {
         if (!pip) return;
         const doc = pip.document,
           j = jobs.find((x) => x.id === current);
-        // fields that don't depend on the job: name, email, phone, CTC (digits only), links
         const mine =
-          `<h3>Me</h3>` +
-          me.fields.map((f) => copyRow(f.name, f.value)).join("") +
-          (me.links.length ? `<h3>Links</h3>` + me.links.map((l) => copyRow(l.name, l.url)).join("") : "");
+          me.fields.map((f) => tile(f.name, f.value)).join("") + me.links.map((l) => tile(l.name, l.url, l.name)).join("");
         if (!j) {
-          doc.body.innerHTML = `<p class="m-empty">Click a job title in the tracker: its posting opens in a tab, and its resume and "why" show up here.</p>
-            <div class="m-list">${mine}</div>`;
+          doc.body.innerHTML = `<p class="m-empty">Click a job title in the tracker: its posting opens and its "why" shows up here.</p>
+            <div class="m-tiles">${mine}</div>`;
           return;
         }
-        const docs = Object.entries(j.files || {}).filter(([k]) => k !== "Packet");
         const secs = await packetFor(j);
         if (j.id !== current || !pip) return; // another job was picked while loading
         const why = secs?.find((s) => /^why\b/i.test(s.title));
         const whyText = why?.items.map((it) => (it.k ? `${it.k}: ${it.v}` : it.v)).join("\n");
-        // ponytail: browsers won't hand a page-made file to another site's upload field, so the tile opens Finder
-        // with the PDF selected (drag it from there), or copies its path for the picker's ⌘⇧G box
-        const tiles = docs.length
-          ? docs
-              .map(
-                ([k, p]) =>
-                  `<div class="m-file"><button class="m-reveal" data-reveal="${esc(p)}" title="Show in Finder, then drag it into the upload field">${DOC_ICON}<span><b>${esc(k)}</b><small>Show in Finder</small></span></button><button class="m-mini" data-copy="${esc(`${me.root}/${p}`)}" title="Copy file path. In the upload picker: ⌘⇧G, paste, Enter">Path</button><a class="m-mini" href="${esc(location.origin)}/${esc(p)}" target="_blank" title="Open PDF">↗</a></div>`,
-              )
-              .join("") // absolute href: the mini window's document is about:blank
-          : `<span class="m-note">No resume yet (tailor hasn't packaged this job).</span>`;
         doc.body.innerHTML = `<div class="m-head">
             <div class="m-title">${j.score != null ? `<span class="score${j.score >= 7 ? " hi" : ""}">${j.score}</span>` : ""}<a href="${esc(j.url || "#")}" target="_blank" rel="noopener"><b>${esc(j.company)}</b> ${esc(j.role)} ↗</a>
               <span class="act">${
@@ -1643,11 +1555,10 @@
                     ? `<span class="done closed">Stale</span><button data-mini="${back(j)}" data-reason="">Reopen</button>`
                     : `<button data-mini="skipped" data-reason="${esc(STALE)}" title="Posting closed or paused">Stale</button><button class="primary" data-mini="applied">Mark applied</button>`
               }</span></div>
-            <div class="m-files">${tiles}</div>
           </div>
-          <div class="m-list">${mine}<h3>Why ${esc(j.company)}</h3>${
+          <div class="m-tiles">${mine}${
             whyText
-              ? copyRow("", whyText, /ASK USER/.test(whyText) ? " ask" : "")
+              ? tile(`Why ${j.company}`, whyText, whyText, /ASK USER/.test(whyText) ? " wide ask" : " wide")
               : `<p class="m-note">No "why" paragraph in this job's packet yet.</p>`
           }</div>`;
       }
@@ -1662,13 +1573,6 @@
         doc.body.addEventListener("click", async (e) => {
           const c = e.target.closest("[data-copy]");
           if (c) return copyButton(c);
-          const r = e.target.closest("[data-reveal]");
-          if (r)
-            return fetch("/api/reveal", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ path: r.dataset.reveal }),
-            }).catch(() => toast("Couldn't open Finder: is crew.py serve running?"));
           const m = e.target.closest("[data-mini]");
           if (!m) return;
           // back to the tracker tab: must run synchronously in the click (Chrome lets a PiP window focus its opener

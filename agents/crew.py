@@ -510,7 +510,7 @@ def profile_me(path=HERE / "profile.md"):
     fields = [("First name", first), ("Last name", last), ("Email", val.get("Email", "").strip()),
               ("Country code", phone[1] or ""), ("Phone", re.sub(r"\D", "", phone[2])),
               ("Current CTC", ctc("Current CTC")), ("Expected CTC", ctc("Expected CTC"))]
-    return {"links": links, "fields": [{"name": n, "value": v} for n, v in fields if v], "root": str(ROOT)}
+    return {"links": links, "fields": [{"name": n, "value": v} for n, v in fields if v]}
 
 
 BASE_TYPES = {".pdf": b"%PDF", ".docx": b"PK", ".md": b"", ".txt": b""}  # extension -> required file signature
@@ -639,7 +639,7 @@ def serve(port):
                     return self.reply(413, {"error": "file is over 5 MB"})
                 return self.reply(*save_base_resume(urllib.parse.unquote(name), self.rfile.read(size)))
             m = re.fullmatch(r"/api/jobs/(\d+)", self.path)
-            if not m and self.path not in ("/api/reveal", "/api/shelf", "/api/settings"):
+            if not m and self.path not in ("/api/shelf", "/api/settings"):
                 return self.reply(404, {"error": "not found"})
             # JSON-only: a cross-site form can't send it without a CORS preflight, which we never answer
             if "application/json" not in self.headers.get("Content-Type", ""):
@@ -657,12 +657,6 @@ def serve(port):
                     shelf = shelf_show(shelf_state(body), shelf)
                 except (OSError, subprocess.CalledProcessError) as e:
                     return self.reply(500, {"error": f"shelf unavailable: {e}"})
-                return self.reply(200, {"ok": True})
-            if not m:  # /api/reveal {"path": "resumes/X.pdf"}: select the file in Finder, to drag into an upload field
-                f = shared_file(str(body.get("path", "")))
-                if not f:
-                    return self.reply(404, {"error": "no such shared file"})
-                subprocess.run(["open", "-R", str(f)], check=False)  # macOS; argv list, no shell
                 return self.reply(200, {"ok": True})
             self.reply(*api_set_status(con, int(m.group(1)), body.pop("status", None), **body))
 
