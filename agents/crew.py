@@ -126,7 +126,8 @@ LEVELS = ("junior", "mid", "senior", "lead", "staff", "principal", "manager")
 SETTINGS_FILE = HERE / "settings.json"  # git-ignored: personal
 # every field optional: None / "" / [] = not set = no limit, scout searches wide with its default queries
 SETTINGS_DEFAULT = {"min_years": None, "max_years": None, "levels": [], "titles": "", "locations": "",
-                    "remote": True, "min_pay_lpa": None, "max_age_days": None, "min_score": None, "skip": ""}
+                    "remote": True, "min_pay_lpa": None, "max_age_days": None, "min_score": None, "skip": "",
+                    "stack_keywords": "", "searches": []}
 SETTINGS_INT = {"min_years": (0, 40), "max_years": (0, 40), "min_pay_lpa": (0, 1000), "max_age_days": (1, 60), "min_score": (1, 10)}
 
 
@@ -144,11 +145,43 @@ def settings_check(body, current):
         return None, f"levels must be a list from {', '.join(LEVELS)}"
     if type(s["remote"]) is not bool:
         return None, "remote must be true or false"
-    for k in ("titles", "locations", "skip"):
+    for k in ("titles", "locations", "skip", "stack_keywords"):
         if not isinstance(s[k], str) or len(s[k]) > 1000:
             return None, f"{k} must be text under 1000 characters"
+    if not isinstance(s["searches"], list) or len(s["searches"]) > 50:
+        return None, "searches must be a list of up to 50 entries"
+    cleaned = []
+    for i, entry in enumerate(s["searches"]):
+        if not isinstance(entry, dict) or "url" not in entry:
+            return None, f"searches[{i}] must have a url"
+        url = str(entry["url"]).strip()
+        if not url:
+            continue
+        label = str(entry.get("label", "")).strip()
+        platform = str(entry.get("platform", "")).strip() or _detect_platform(url)
+        cleaned.append({"url": url, "label": label, "platform": platform})
+    s["searches"] = cleaned
     s["levels"] = [lv for lv in LEVELS if lv in s["levels"]]
     return s, None
+
+
+SEARCH_PLATFORMS = [
+    ("linkedin.com", "linkedin"), ("naukri.com", "naukri"), ("indeed.com", "indeed"),
+    ("wellfound.com", "wellfound"), ("instahyre.com", "instahyre"), ("hirist.tech", "hirist"),
+    ("cutshort.io", "cutshort"), ("workatastartup.com", "yc"), ("remoteok.com", "remoteok"),
+    ("remotive.com", "remotive"), ("arc.dev", "arc"), ("workingnomads.com", "workingnomads"),
+    ("onlyfrontendjobs.com", "onlyfrontendjobs"), ("greenhouse.io", "greenhouse"),
+    ("lever.co", "lever"), ("ashbyhq.com", "ashby"), ("google.com", "google"),
+    ("bamboohr.com", "bamboohr"), ("rippling.com", "rippling"), ("recruitee.com", "recruitee"),
+    ("jazzhr.com", "jazzhr"), ("smartrecruiters.com", "smartrecruiters"), ("workable.com", "workable"),
+]
+
+
+def _detect_platform(url):
+    for domain, name in SEARCH_PLATFORMS:
+        if domain in url:
+            return name
+    return ""
 
 
 def load_settings(path=None):
@@ -181,7 +214,7 @@ def settings_text(s):
     years = ("not set" if lo is None and hi is None else
              f"{lo or 0}–{hi if hi is not None else 'any'} yrs" + (f" (skip jobs whose minimum ask is above {hi})" if hi is not None else ""))
     off = [lv for lv in LEVELS if lv not in s["levels"]]
-    return "\n".join([
+    lines = [
         f"Experience: {years}",
         f"Levels allowed: {', '.join(s['levels']) + ' (skip any other: ' + ', '.join(off) + ')' if s['levels'] and off else 'not set (any level)'}",
         f"Titles to search: {s['titles'] or 'not set (default queries)'}",
@@ -190,7 +223,16 @@ def settings_text(s):
         f"Posted within: {str(s['max_age_days']) + ' days' if s['max_age_days'] else 'not set (default windows)'}",
         f"Keep score: {str(s['min_score']) + '+' if s['min_score'] else 'not set (default 5+)'}",
         f"Skip: {s['skip'] or 'not set'}",
-    ])
+        f"Stack keywords: {s['stack_keywords'] or 'not set (derived from titles)'}",
+    ]
+    if s.get("searches"):
+        lines.append(f"Saved searches ({len(s['searches'])}):")
+        for i, sr in enumerate(s["searches"], 1):
+            lbl = sr.get("label") or sr.get("platform") or "search"
+            lines.append(f"  {i}. [{lbl}] {sr['url']}")
+    else:
+        lines.append("Saved searches: none (scout will build URLs from titles + locations above)")
+    return "\n".join(lines)
 INDIA = re.compile(r"india|bengaluru|bangalore|gurugram|gurgaon|noida|delhi|ncr|hyderabad|pune|mumbai|chennai", re.I)
 REMOTE = re.compile(r"remote|anywhere|apac|asia", re.I)
 # ponytail: remote counts only if no foreign geography is named; extend this list when a leak shows up

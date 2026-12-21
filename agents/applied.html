@@ -239,6 +239,18 @@
         color: var(--bad, #d33);
         font-size: 12.5px;
       }
+      .searches-section { margin-top: 10px; font-size: 13px; }
+      .searches-section summary { cursor: pointer; color: var(--muted); font-weight: 500; }
+      .searches-section .note { margin: 4px 0 8px; }
+      #s-search-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: 200px; overflow-y: auto; }
+      .search-row { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 6px; border-radius: 6px; background: var(--bg); }
+      .search-row .search-platform { color: var(--muted); min-width: 60px; font-weight: 500; text-transform: capitalize; }
+      .search-row .search-url { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      .search-row .search-label { color: var(--muted); font-style: italic; }
+      .search-row button { border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 14px; }
+      .search-row button:hover { color: var(--bad, #d33); }
+      .search-add { margin-top: 4px; }
+      .search-add input { flex: 1; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-size: 12px; }
       .fgrid select,
       .fgrid input[type="date"] {
         width: 100%;
@@ -1026,9 +1038,21 @@
         <div class="row"><input type="number" id="s-age" name="max_age_days" min="1" max="60" placeholder="Any" /> days</div>
         <label for="s-score">Keep score</label>
         <div class="row"><input type="number" id="s-score" name="min_score" min="1" max="10" placeholder="5" /> and up (out of 10)</div>
+        <label for="s-stack">Stack keywords</label>
+        <textarea id="s-stack" name="stack_keywords" maxlength="1000" placeholder="React, Next.js, Vue, TypeScript, GraphQL"></textarea>
         <label for="s-skip">Skip</label>
         <textarea id="s-skip" name="skip" maxlength="1000" placeholder="Angular-only, IT services, contract roles"></textarea>
       </div>
+      <details id="s-searches" class="searches-section">
+        <summary>Saved searches <span id="s-search-count"></span></summary>
+        <p class="note">LinkedIn, Naukri, or any job board search URL. Scout visits these instead of hardcoded queries. Leave empty and scout builds URLs from titles + locations above.</p>
+        <div id="s-search-list"></div>
+        <div class="row search-add">
+          <input type="text" id="s-search-url" placeholder="Paste search URL" aria-label="Search URL" />
+          <input type="text" id="s-search-label" placeholder="Label (optional)" aria-label="Search label" style="width:120px" />
+          <button type="button" class="b" id="s-search-add-btn">Add</button>
+        </div>
+      </details>
       <div class="fend">
         <span id="s-msg" role="alert"></span>
         <span>
@@ -1849,6 +1873,43 @@
 
       // ---------- scout settings (agents/settings.json via /api/settings; scout reads `crew.py settings`)
       const sForm = $("#settings");
+      let _searches = [];
+      const PLATFORM_DETECT = [
+        ["linkedin.com", "linkedin"], ["naukri.com", "naukri"], ["indeed.com", "indeed"],
+        ["wellfound.com", "wellfound"], ["instahyre.com", "instahyre"], ["hirist.tech", "hirist"],
+        ["cutshort.io", "cutshort"], ["workatastartup.com", "yc"], ["remoteok.com", "remoteok"],
+        ["remotive.com", "remotive"], ["arc.dev", "arc"], ["workingnomads.com", "workingnomads"],
+        ["onlyfrontendjobs.com", "onlyfrontendjobs"], ["greenhouse.io", "greenhouse"],
+        ["lever.co", "lever"], ["ashbyhq.com", "ashby"], ["google.com", "google"],
+      ];
+      function detectPlatform(url) {
+        for (const [d, n] of PLATFORM_DETECT) if (url.includes(d)) return n;
+        return "";
+      }
+      function renderSearches() {
+        const list = $("#s-search-list");
+        list.innerHTML = _searches.map((s, i) =>
+          `<div class="search-row" data-i="${i}">` +
+          `<span class="search-platform">${s.platform || "other"}</span>` +
+          `<span class="search-url" title="${s.url}">${s.label || s.url}</span>` +
+          `<button type="button" data-rm="${i}" title="Remove">\u00d7</button></div>`
+        ).join("");
+        $("#s-search-count").textContent = _searches.length ? `(${_searches.length})` : "";
+        list.addEventListener("click", (e) => {
+          const rm = e.target.closest("[data-rm]");
+          if (!rm) return;
+          _searches.splice(+rm.dataset.rm, 1);
+          renderSearches();
+        });
+      }
+      $("#s-search-add-btn").addEventListener("click", () => {
+        const urlEl = $("#s-search-url"), labelEl = $("#s-search-label");
+        const url = urlEl.value.trim();
+        if (!url) return;
+        _searches.push({ url, label: labelEl.value.trim(), platform: detectPlatform(url) });
+        urlEl.value = ""; labelEl.value = "";
+        renderSearches();
+      });
       sForm.addEventListener("toggle", async (e) => {
         if (e.newState !== "open") return;
         placeUnder(sForm, $("#s-btn"));
@@ -1861,8 +1922,10 @@
           for (const el of sForm.elements) {
             if (!el.name || el.name === "levels") continue;
             if (el.type === "checkbox") el.checked = s[el.name];
-            else el.value = s[el.name] ?? ""; // null = not set
+            else el.value = s[el.name] ?? "";
           }
+          _searches = (s.searches || []).map((x) => ({ ...x }));
+          renderSearches();
         } catch {
           $("#s-msg").textContent = "Couldn't load settings";
         }
@@ -1870,7 +1933,7 @@
       sForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = sForm.elements,
-          num = (n) => (f[n].value.trim() === "" ? null : +f[n].value); // blank = not set = no limit
+          num = (n) => (f[n].value.trim() === "" ? null : +f[n].value);
         const body = {
           min_years: num("min_years"),
           max_years: num("max_years"),
@@ -1881,7 +1944,9 @@
           min_pay_lpa: num("min_pay_lpa"),
           max_age_days: num("max_age_days"),
           min_score: num("min_score"),
+          stack_keywords: f.stack_keywords.value.trim(),
           skip: f.skip.value.trim(),
+          searches: _searches,
         };
         try {
           const r = await fetch("/api/settings", {
