@@ -26,6 +26,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -167,7 +168,7 @@ def settings_check(body, current):
 
 SEARCH_PLATFORMS = [
     ("linkedin.com", "linkedin"), ("naukri.com", "naukri"), ("indeed.com", "indeed"),
-    ("wellfound.com", "wellfound"), ("instahyre.com", "instahyre"), ("hirist.tech", "hirist"),
+    ("wellfound.com", "wellfound"), ("instahyre.com", "instahyre"), ("hirist.com", "hirist"),
     ("cutshort.io", "cutshort"), ("workatastartup.com", "yc"), ("remoteok.com", "remoteok"),
     ("remotive.com", "remotive"), ("arc.dev", "arc"), ("workingnomads.com", "workingnomads"),
     ("onlyfrontendjobs.com", "onlyfrontendjobs"), ("greenhouse.io", "greenhouse"),
@@ -293,11 +294,18 @@ def resolve(row):
         return row, []
     tries = ["greenhouse", "lever", "ashby", "smartrecruiters"] if ats == "?" else [ats]
     for a in tries:
-        try:
-            jobs = fetch(a, token)
-            if jobs or ats != "?":  # ponytail: an empty board can't be told apart from a wrong token when probing; keep probing
-                return (name, a, token), jobs
-        except Exception:
+        last_err = None
+        for attempt in range(2):  # ponytail: one retry, transient 5xx/timeouts were marking boards BROKEN
+            try:
+                jobs = fetch(a, token)
+                if jobs or ats != "?":
+                    return (name, a, token), jobs
+                break
+            except Exception as e:
+                last_err = e
+                if attempt == 0:
+                    time.sleep(2)
+        if last_err and ats == "?":
             continue
     return (name, "none" if ats == "?" else ats.split()[0] + " (BROKEN)", token), []
 

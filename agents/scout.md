@@ -93,8 +93,8 @@ Career sites to check (substitute `<q>` = first stack keyword, `<loc>` = first l
   `https://wellfound.com/role/l/<slugified-title>/india` (e.g. `frontend-engineer`).
 - Instahyre — visit saved searches with platform `instahyre`. If none saved, build from stack keywords:
   `https://www.instahyre.com/candidate/opportunities/?company_size=0&job_type=0&search=true&skills=<comma-separated stack keywords>&years=<min_years>`
-- Hirist.tech — visit saved searches with platform `hirist`. If none saved, build from titles:
-  `https://www.hirist.tech/search/<slugified-title>/<min_years>-<max_years>/jobs`
+- Hirist — visit saved searches with platform `hirist`. If none saved, build from titles:
+  `https://www.hirist.com/search/<slugified-title>/<min_years>-<max_years>/jobs`
 - Cutshort — visit saved searches with platform `cutshort`. If none saved, build from titles:
   `https://cutshort.io/jobs/<slugified-title>-jobs-in-india`
 - YC Work at a Startup — visit saved searches with platform `yc`. If none saved:
