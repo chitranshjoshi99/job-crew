@@ -148,3 +148,6 @@ Read the full JD. Keep only if it passes the search settings that are set. Hard 
 
 # Source success tracking
 End-of-run notes also include **kept by source**: `kept: A:k B:k C:k D:k E/F:k G:k H:k I:k` (how many keepers came from each source). Over time this shows which sources produce signal vs. noise. Every 10 runs, add a summary line: `yield: A=X% B=Y% ... (kept/reviewed)`. Sources below 2% yield for 20+ runs → flag in notes as `low-yield: <source>, consider dropping`.
+
+# Chain to tailor
+After the run ends, if any jobs were kept (`python3 agents/crew.py list scouted` returns results), start a **tailor** session (`agents/tailor.md`) to process them. Use `start_session` with context "fresh", `use_worktree: false`, and a prompt that says to run a full tailor sweep. If no jobs were kept, skip — nothing to tailor.
