@@ -548,14 +548,14 @@
         font-weight: 600;
         margin-right: 2px;
       }
-      .tools button.b {
+      button.b {
         cursor: pointer;
         border-radius: 7px;
         padding: 2px 10px;
         border: 1px solid var(--line);
         background: var(--panel);
       }
-      .tools button.b.primary {
+      button.b.primary {
         background: var(--accent);
         border-color: var(--accent);
         color: var(--accent-ink);
@@ -749,6 +749,15 @@
       .pill.skipped {
         color: var(--skip);
       }
+      .pill.reason {
+        background: var(--skip-bg, var(--line));
+        color: var(--skip, var(--muted));
+        font-style: italic;
+        max-width: 200px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .why {
         color: var(--muted);
         font-size: 12.5px;
@@ -887,11 +896,8 @@
           <button data-tab="applied" aria-pressed="false">
             Applied<span class="n" id="n-applied"></span>
           </button>
-          <button data-tab="stale" aria-pressed="false">
-            Stale<span class="n" id="n-stale"></span>
-          </button>
-          <button data-tab="unsuitable" aria-pressed="false">
-            Unsuitable<span class="n" id="n-unsuitable"></span>
+          <button data-tab="skipped" aria-pressed="false">
+            Skipped<span class="n" id="n-skipped"></span>
           </button>
           <button data-tab="all" aria-pressed="false">
             All<span class="n" id="n-all"></span>
@@ -928,6 +934,8 @@
           <button id="s-btn" popovertarget="settings" aria-label="Scout settings" title="Scout settings: what jobs to look for">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           </button>
+          <button class="b" id="run-scout" title="Start a scout run now">Run Scout</button>
+          <button class="b" id="run-tailor" title="Start a tailor run now">Run Tailor</button>
         </div>
       </div>
       <div class="bar tools">
@@ -936,9 +944,9 @@
         <span id="chips" class="bar" style="margin: 0; gap: 6px"></span>
         <div id="bulk" hidden>
           <span id="sel-n"></span>
-          <button class="b primary" data-bulk="applied">Mark applied</button>
-          <button class="b" data-bulk="stale">Stale</button>
-          <span class="combo"
+          <button class="b primary" data-bulk="applied" id="bulk-applied">Mark applied</button>
+          <button class="b" data-bulk="stale" id="bulk-stale">Stale</button>
+          <span class="combo" id="bulk-why-wrap"
             ><input
               id="bulk-why"
               data-combo
@@ -946,8 +954,8 @@
               placeholder="Reason (optional)"
               aria-label="Why are these unsuitable?"
           /></span>
-          <button class="b" data-bulk="unsuitable">Unsuitable</button>
-          <button class="b" data-bulk="reopen">Reopen</button>
+          <button class="b" data-bulk="unsuitable" id="bulk-unsuitable">Unsuitable</button>
+          <button class="b primary" data-bulk="include" id="bulk-include">Include</button>
           <button class="linkish" data-bulk="clear">Clear</button>
         </div>
         <div class="quick" id="quick" role="group" aria-label="Copy my links"></div>
@@ -1076,8 +1084,7 @@
       const TABS = {
         todo: (j) => j.status === "ready" || j.status === "scouted",
         applied: (j) => j.status === "applied",
-        stale: isStale,
-        unsuitable: isUnsuitable,
+        skipped: (j) => j.status === "skipped",
         all: () => true,
       };
       // undo target when the old status is unknown (after a reload): ready if tailored, else back in tailor's queue
@@ -1272,7 +1279,12 @@
         $("#bulk").hidden = !n;
         $("#shown-n").hidden = $("#chips").hidden = !!n;
         $("#sel-n").textContent = `${n} selected`;
-        $('[data-bulk="reopen"]').hidden = tab === "todo"; // nothing to reopen there
+        const inSkipped = tab === "skipped";
+        $("#bulk-applied").hidden = inSkipped;
+        $("#bulk-stale").hidden = inSkipped;
+        $("#bulk-why-wrap").hidden = inSkipped;
+        $("#bulk-unsuitable").hidden = inSkipped;
+        $("#bulk-include").hidden = !inSkipped;
         document.querySelectorAll(".job").forEach((c) => {
           const on = sel.has(+c.dataset.id);
           c.classList.toggle("is-picked", on);
@@ -1282,8 +1294,7 @@
 
       function row(j) {
         const applied = j.status === "applied",
-          stale = isStale(j),
-          unfit = isUnsuitable(j);
+          skipped = j.status === "skipped";
         const links = [
           ...Object.entries(j.files || {}).map(
             ([k, p]) =>
@@ -1292,9 +1303,8 @@
         ]
           .filter(Boolean)
           .join("");
-        const mine = unfit
-          ? j.reason.slice(UNSUITABLE.length).replace(/^:\s*/, "") ||
-            "no reason given"
+        const reasonLabel = skipped && j.reason
+          ? `<span class="pill reason">${esc(j.reason === STALE ? "stale" : isUnsuitable(j) ? j.reason.slice(UNSUITABLE.length).replace(/^:\s*/, "") || "unsuitable" : j.reason)}</span>`
           : "";
         const why = [j.why, j.flags].filter(Boolean).join(" · ");
         const name = `<span class="company">${esc(j.company)}</span><span class="role">${esc(j.role)}</span>`;
@@ -1303,6 +1313,7 @@
           : `<span class="title" title="${esc(j.role)}">${name}</span>`;
         const meta = [
           `<span class="pill ${esc(j.status)}">${esc(j.status)}</span>`,
+          reasonLabel,
           j.location && `<span>${esc(j.location)}</span>`,
           j.yoe != null && `<span>${j.yoe}+ yrs</span>`,
           j.posted && `<span title="Posted">${esc(short(j.posted))}</span>`,
@@ -1313,15 +1324,15 @@
           .join("");
         const act = applied
           ? `<span class="done">✓ ${esc(short(j.applied_at))}</span><button data-set="${back(j)}">Undo</button>`
-          : stale || unfit
-            ? `<span class="done closed">${stale ? "Stale" : "Unsuitable"}</span><button data-set="${back(j)}" data-reason="">Reopen</button>`
+          : skipped
+            ? `<button class="primary" data-set="${back(j)}" data-reason="">Include</button>`
             : `<button data-set="skipped" data-reason="${esc(STALE)}" title="Posting closed or paused">Stale</button><button data-ask title="Not a fit; scout learns from your reason">Unsuitable</button><button class="primary" data-set="applied">Applied</button>`;
-        return `<article class="job${applied ? " is-applied" : ""}${stale || unfit ? " is-closed" : ""}" data-id="${j.id}">
+        return `<article class="job${applied ? " is-applied" : ""}${skipped ? " is-closed" : ""}" data-id="${j.id}">
     <input type="checkbox" class="pick" aria-label="Select ${esc(j.company)}, ${esc(j.role)}">
     <div class="top">${j.score != null ? `<span class="score${j.score >= 7 ? " hi" : ""}" title="Score ${j.score}/10">${j.score}</span>` : ""}${title}</div>
     <div class="act">${act}</div>
     <div class="meta">${meta}</div>
-    ${mine || why ? `<div class="why" title="Click to expand">${mine ? `<b>You: ${esc(mine)}</b>${why ? " · " : ""}` : ""}${esc(why)}</div>` : ""}
+    ${why ? `<div class="why" title="Click to expand">${esc(why)}</div>` : ""}
   </article>`;
       }
 
@@ -1355,7 +1366,7 @@
             "skipped",
             why ? `${UNSUITABLE}: ${why}` : UNSUITABLE,
           ],
-          reopen: (j) => [back(j), null],
+          include: (j) => [back(j), null],
         }[kind];
         const targets = jobs.filter((j) => sel.has(j.id));
         const before = targets.map((j) => [j.id, j.status, j.reason ?? null]);
@@ -1374,7 +1385,7 @@
         render();
         const done = targets.length - failed;
         toast(
-          `${kind === "reopen" ? "Reopened" : `Marked ${kind}:`} ${done} job${done === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}`,
+          `${kind === "include" ? "Included" : `Marked ${kind}:`} ${done} job${done === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}`,
           async () => {
             for (const [id, s, r] of before) await save(id, s, r);
             render();
@@ -1575,8 +1586,8 @@
               <span class="act">${
                 j.status === "applied"
                   ? `<span class="done">✓ Applied</span><button data-mini="${back(j)}">Undo</button>`
-                  : isStale(j)
-                    ? `<span class="done closed">Stale</span><button data-mini="${back(j)}" data-reason="">Reopen</button>`
+                  : j.status === "skipped"
+                    ? `<button class="primary" data-mini="${back(j)}" data-reason="">Include</button>`
                     : `<button data-mini="skipped" data-reason="${esc(STALE)}" title="Posting closed or paused">Stale</button><button class="primary" data-mini="applied">Mark applied</button>`
               }</span></div>
           </div>
@@ -1979,6 +1990,27 @@
           $("#q").focus();
         }
       });
+      for (const agent of ["scout", "tailor"]) {
+        $(`#run-${agent}`).addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = `Starting ${agent}…`;
+          try {
+            const r = await fetch("/api/run-agent", {
+              method: "POST", headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({agent}),
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error);
+            toast(`${agent[0].toUpperCase() + agent.slice(1)} run started.`);
+          } catch (err) {
+            toast(`Couldn't start ${agent}: ${err.message}`);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = `Run ${agent[0].toUpperCase() + agent.slice(1)}`;
+          }
+        });
+      }
       load();
     </script>
   </body>

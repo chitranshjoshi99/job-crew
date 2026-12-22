@@ -646,6 +646,32 @@ def serve(port):
     import urllib.parse
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
+    AGENT_PROMPTS = {
+        "scout": f'Read {HERE / "CREW.md"} and follow its run protocol, then read {HERE / "scout.md"} and do that job.',
+        "tailor": f'Read {HERE / "CREW.md"} and follow its run protocol, then read {HERE / "tailor.md"} and do that job.',
+    }
+
+    def run_agent(handler):
+        # ponytail: JSON-only guard same as other POST routes
+        if "application/json" not in handler.headers.get("Content-Type", ""):
+            return 415, {"error": "send application/json"}
+        try:
+            body = json.loads(handler.rfile.read(int(handler.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return 400, {"error": "bad json"}
+        agent = body.get("agent", "")
+        if agent not in AGENT_PROMPTS:
+            return 400, {"error": f"unknown agent, pick from: {', '.join(AGENT_PROMPTS)}"}
+        lock = HERE / f".lock-{agent}"
+        if lock.exists() and (time.time() - lock.stat().st_mtime) < 2700:
+            return 409, {"error": f"{agent} is already running"}
+        subprocess.Popen(
+            ["/opt/homebrew/bin/claude", "-p", AGENT_PROMPTS[agent], "--verbose"],
+            cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return 200, {"ok": True, "agent": agent}
+
     con = db()
     shelf = None  # the native drag shelf process, started on the first /api/shelf
 
@@ -688,6 +714,8 @@ def serve(port):
                 if size > BASE_MAX:
                     return self.reply(413, {"error": "file is over 5 MB"})
                 return self.reply(*save_base_resume(urllib.parse.unquote(name), self.rfile.read(size)))
+            if self.path == "/api/run-agent":
+                return self.reply(*run_agent(self))
             m = re.fullmatch(r"/api/jobs/(\d+)", self.path)
             if not m and self.path not in ("/api/shelf", "/api/settings"):
                 return self.reply(404, {"error": "not found"})

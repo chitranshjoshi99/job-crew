@@ -1,8 +1,8 @@
 # Crew: Jobs-November
 
 Agents:
-- **scout** — cron `0 9,17 * * *` (local, daily). Finds new matching jobs → `scouted`.
-- **tailor** — cron `40 9,17 * * *` (local, daily). `scouted` → tailored resume + cover letter + answers → `ready`.
+- **scout** — cron `0 9,17 * * *` (local, daily). Finds new matching jobs → `scouted`. Chains to tailor when it has keepers.
+- **tailor** — triggered by scout (or manually from the tracker). `scouted` → tailored resume + cover letter + answers → `ready`.
 - **apply** — SUSPENDED 2026-11-08 (too slow and token-heavy; ATS autofill does it better). The user applies by hand and marks jobs (applied / stale / unsuitable) on the local page (`python3 agents/crew.py serve` → http://127.0.0.1:8765/, page = `agents/applied.html`), the Excel "Mark applied" column, or `python3 agents/crew.py set <slug> status=applied`. Skill parked in `agents/backups/apply-skill-suspended/`; `agents/apply.md` kept for revival.
 
 ## The tracker: `agents/jobs.db` via `agents/crew.py` (run `python3 agents/crew.py -h` for every command)
