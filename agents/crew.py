@@ -688,8 +688,15 @@ def serve(port):
         if ids and agent == "tailor":
             prompt += f" ONLY process these job IDs (skip the rest): {', '.join(str(i) for i in ids)}"
         log = open(HERE / f".log-{agent}", "w")
+        allowed = [
+            "Read", "Edit", "Write",
+            "Bash(python3:*)", "Bash(uv:*)", "Bash(cp:*)",
+            "Bash(rm:*)", "Bash(ls:*)", "Bash(cat:*)",
+            "Bash(mkdir:*)", "Bash(date:*)", "Bash(DYLD_FALLBACK_LIBRARY_PATH=*:*)",
+        ]
         subprocess.Popen(
-            ["/opt/homebrew/bin/claude", "-p", prompt, "--verbose"],
+            ["/opt/homebrew/bin/claude", "-p", prompt, "--verbose",
+             "--allowedTools"] + allowed,
             cwd=str(ROOT), stdout=log, stderr=log,
             start_new_session=True,
         )
