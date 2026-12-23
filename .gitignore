@@ -13,6 +13,7 @@
 /agents/*
 !/agents/crew.py
 !/agents/applied.html
+!/agents/sw.js
 !/agents/shelf.swift
 !/agents/CREW.md
 !/agents/scout.md

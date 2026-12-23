@@ -577,6 +577,18 @@
         margin-right: 4px;
       }
       @keyframes spin { to { transform: rotate(360deg); } }
+      .offline {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        gap: 16px;
+        color: var(--muted);
+      }
+      .offline h2 { color: var(--ink); margin: 0; font-size: 20px; }
+      .offline .start-btn { font-size: 16px; padding: 8px 28px; }
+      .offline-hint { font-size: 13px; max-width: 320px; text-align: center; }
       /* reason dropdown (custom: the native <datalist> popup isn't drawn while the floating window is open) */
       .combo {
         position: relative;
@@ -1185,8 +1197,7 @@
           );
           render();
         } catch (e) {
-          $("#list").innerHTML =
-            `<p class="empty">Couldn't load jobs: ${esc(e.message)}. Is <code>crew.py serve</code> running?</p>`;
+          showOffline();
         }
       }
 
@@ -2085,9 +2096,40 @@
         try {
           await fetch("/api/shutdown", {method: "POST", headers: {"Content-Type": "application/json"}});
         } catch {}
-        document.title = "Tracker stopped";
-        document.body.innerHTML = '<p style="text-align:center;margin-top:40vh;color:var(--muted)">Server stopped. Close this tab.</p>';
+        showOffline();
       });
+
+      function showOffline() {
+        document.title = "Job Tracker — Offline";
+        document.body.innerHTML = `<div class="offline">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+          <h2>Tracker is offline</h2>
+          <button class="b primary start-btn" id="start-btn">Start Tracker</button>
+          <p class="offline-hint" id="offline-hint"></p>
+        </div>`;
+        const btn = document.getElementById("start-btn");
+        const hint = document.getElementById("offline-hint");
+        let retrying = false;
+        btn.addEventListener("click", () => {
+          window.location = "job-tracker://start";
+          setTimeout(() => {
+            hint.textContent = "Double-click Start Tracker.app if it didn't open automatically.";
+          }, 1500);
+          if (!retrying) {
+            retrying = true;
+            btn.innerHTML = '<span class="spin"></span> Waiting for server…';
+            btn.disabled = true;
+            const iv = setInterval(async () => {
+              try {
+                const r = await fetch("/api/jobs");
+                if (r.ok) { clearInterval(iv); window.location.reload(); }
+              } catch {}
+            }, 2000);
+          }
+        });
+      }
+
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
       load();
     </script>
   </body>

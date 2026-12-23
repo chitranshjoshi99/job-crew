@@ -682,9 +682,11 @@ def serve(port):
         lock = HERE / f".lock-{agent}"
         if lock.exists() and (time.time() - lock.stat().st_mtime) < 2700:
             return 409, {"error": f"{agent} is already running"}
+        lock.write_text(str(int(time.time())))  # ponytail: pre-create so UI poll sees it before agent boots
+        log = open(HERE / f".log-{agent}", "w")
         subprocess.Popen(
             ["/opt/homebrew/bin/claude", "-p", AGENT_PROMPTS[agent], "--verbose"],
-            cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            cwd=str(ROOT), stdout=log, stderr=log,
             start_new_session=True,
         )
         return 200, {"ok": True, "agent": agent}
@@ -707,6 +709,8 @@ def serve(port):
             path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
             if path == "/":
                 return self.reply(200, (HERE / "applied.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/sw.js":
+                return self.reply(200, (HERE / "sw.js").read_bytes(), "application/javascript")
             if path == "/api/jobs":
                 return self.reply(200, api_jobs(con))
             if path == "/api/settings":
