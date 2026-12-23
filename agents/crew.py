@@ -128,7 +128,7 @@ SETTINGS_FILE = HERE / "settings.json"  # git-ignored: personal
 # every field optional: None / "" / [] = not set = no limit, scout searches wide with its default queries
 SETTINGS_DEFAULT = {"min_years": None, "max_years": None, "levels": [], "titles": "", "locations": "",
                     "remote": True, "min_pay_lpa": None, "max_age_days": None, "min_score": None, "skip": "",
-                    "stack_keywords": "", "searches": []}
+                    "stack_keywords": "", "searches": [], "following": []}
 SETTINGS_INT = {"min_years": (0, 40), "max_years": (0, 40), "min_pay_lpa": (0, 1000), "max_age_days": (1, 60), "min_score": (1, 10)}
 
 
@@ -162,9 +162,21 @@ def settings_check(body, current):
         platform = str(entry.get("platform", "")).strip() or _detect_platform(url)
         cleaned.append({"url": url, "label": label, "platform": platform})
     s["searches"] = cleaned
+    if not isinstance(s["following"], list) or len(s["following"]) > 30:
+        return None, "following must be a list of up to 30 LinkedIn profiles"
+    people = []
+    for url in s["following"]:
+        m = PROFILE_RE.fullmatch(url.strip()) if isinstance(url, str) else None
+        if not m:
+            return None, f"not a LinkedIn profile url (linkedin.com/in/...): {str(url)[:100]}"
+        people.append(f"https://www.linkedin.com/in/{m[1]}/")
+    s["following"] = list(dict.fromkeys(people))
     s["levels"] = [lv for lv in LEVELS if lv in s["levels"]]
     return s, None
 
+
+# people whose LinkedIn posts scout reads; any pasted form is stored as https://www.linkedin.com/in/<handle>/
+PROFILE_RE = re.compile(r"(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/in/([\w%-]+)(?:[/?#]\S*)?", re.I)
 
 SEARCH_PLATFORMS = [
     ("linkedin.com", "linkedin"), ("naukri.com", "naukri"), ("indeed.com", "indeed"),
@@ -233,6 +245,11 @@ def settings_text(s):
             lines.append(f"  {i}. [{lbl}] {sr['url']}")
     else:
         lines.append("Saved searches: none (scout will build URLs from titles + locations above)")
+    if s["following"]:
+        lines.append(f"Following ({len(s['following'])} people, read their recent posts for jobs):")
+        lines += [f"  {i}. {url}recent-activity/all/" for i, url in enumerate(s["following"], 1)]
+    else:
+        lines.append("Following: nobody")
     return "\n".join(lines)
 INDIA = re.compile(r"india|bengaluru|bangalore|gurugram|gurgaon|noida|delhi|ncr|hyderabad|pune|mumbai|chennai", re.I)
 REMOTE = re.compile(r"remote|anywhere|apac|asia", re.I)
@@ -716,6 +733,11 @@ def serve(port):
                 return self.reply(*save_base_resume(urllib.parse.unquote(name), self.rfile.read(size)))
             if self.path == "/api/run-agent":
                 return self.reply(*run_agent(self))
+            if self.path == "/api/shutdown":
+                self.reply(200, {"ok": True})
+                import threading
+                threading.Thread(target=lambda: (time.sleep(0.3), os._exit(0)), daemon=True).start()
+                return
             m = re.fullmatch(r"/api/jobs/(\d+)", self.path)
             if not m and self.path not in ("/api/shelf", "/api/settings"):
                 return self.reply(404, {"error": "not found"})
@@ -834,6 +856,11 @@ def selftest():
         assert wanted("Senior Frontend Engineer", "Bengaluru", "Needs 5+ years of experience", s)
         assert not wanted("Senior Frontend Engineer", "Remote", "", s)  # remote switched off
         assert "Experience: 0–6 yrs" in settings_text(s) and "skip any other: junior, mid, lead" in settings_text(s)
+        code, s = save_settings({"following": ["linkedin.com/in/ada-l?x=1", "https://in.linkedin.com/in/ada-l/details/", " https://www.linkedin.com/in/bob "]}, sp)
+        assert code == 200 and s["following"] == ["https://www.linkedin.com/in/ada-l/", "https://www.linkedin.com/in/bob/"], s
+        assert "/in/bob/recent-activity/all/" in settings_text(s) and "Following: nobody" in settings_text(SETTINGS_DEFAULT)
+        for bad in ("x", [5], ["https://www.linkedin.com/company/x/"], ["https://evil.com/linkedin.com/in/x"]):
+            assert save_settings({"following": bad}, sp)[0] == 400, bad
         assert base_resume(bd) is None
         assert save_base_resume("cv.exe", b"MZ", bd)[0] == 400
         assert save_base_resume("cv.pdf", b"<html>", bd)[0] == 400  # wrong signature

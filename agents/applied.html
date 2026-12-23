@@ -240,6 +240,8 @@
         font-size: 12.5px;
       }
       .searches-section { margin-top: 10px; font-size: 13px; }
+      .searches-section label { color: var(--muted); font-weight: 500; }
+      .searches-section textarea { width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-size: 12px; resize: vertical; }
       .searches-section summary { cursor: pointer; color: var(--muted); font-weight: 500; }
       .searches-section .note { margin: 4px 0 8px; }
       #s-search-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: 200px; overflow-y: auto; }
@@ -936,6 +938,9 @@
           </button>
           <button class="b" id="run-scout" title="Start a scout run now">Run Scout</button>
           <button class="b" id="run-tailor" title="Start a tailor run now">Run Tailor</button>
+          <button class="b" id="shutdown" title="Stop the tracker server" aria-label="Shut down">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+          </button>
         </div>
       </div>
       <div class="bar tools">
@@ -1050,6 +1055,11 @@
         <textarea id="s-stack" name="stack_keywords" maxlength="1000" placeholder="React, Next.js, Vue, TypeScript, GraphQL"></textarea>
         <label for="s-skip">Skip</label>
         <textarea id="s-skip" name="skip" maxlength="1000" placeholder="Angular-only, IT services, contract roles"></textarea>
+      </div>
+      <div class="searches-section">
+        <label for="s-following">Following</label>
+        <p class="note" id="s-following-note">LinkedIn profiles of people who post jobs, one per line. Scout reads their recent posts. It never follows or messages them on LinkedIn.</p>
+        <textarea id="s-following" name="following" rows="3" aria-describedby="s-following-note" placeholder="https://www.linkedin.com/in/someone/"></textarea>
       </div>
       <details id="s-searches" class="searches-section">
         <summary>Saved searches <span id="s-search-count"></span></summary>
@@ -1906,13 +1916,13 @@
           `<button type="button" data-rm="${i}" title="Remove">\u00d7</button></div>`
         ).join("");
         $("#s-search-count").textContent = _searches.length ? `(${_searches.length})` : "";
-        list.addEventListener("click", (e) => {
-          const rm = e.target.closest("[data-rm]");
-          if (!rm) return;
-          _searches.splice(+rm.dataset.rm, 1);
-          renderSearches();
-        });
       }
+      $("#s-search-list").addEventListener("click", (e) => {
+        const rm = e.target.closest("[data-rm]");
+        if (!rm) return;
+        _searches.splice(+rm.dataset.rm, 1);
+        renderSearches();
+      });
       $("#s-search-add-btn").addEventListener("click", () => {
         const urlEl = $("#s-search-url"), labelEl = $("#s-search-label");
         const url = urlEl.value.trim();
@@ -1933,7 +1943,7 @@
           for (const el of sForm.elements) {
             if (!el.name || el.name === "levels") continue;
             if (el.type === "checkbox") el.checked = s[el.name];
-            else el.value = s[el.name] ?? "";
+            else el.value = [s[el.name] ?? ""].flat().join("\n"); // lists (following) show one per line
           }
           _searches = (s.searches || []).map((x) => ({ ...x }));
           renderSearches();
@@ -1958,6 +1968,7 @@
           stack_keywords: f.stack_keywords.value.trim(),
           skip: f.skip.value.trim(),
           searches: _searches,
+          following: f.following.value.split(/\s+/).filter(Boolean),
         };
         try {
           const r = await fetch("/api/settings", {
@@ -2011,6 +2022,14 @@
           }
         });
       }
+      $("#shutdown").addEventListener("click", async () => {
+        if (!confirm("Shut down the tracker server?")) return;
+        try {
+          await fetch("/api/shutdown", {method: "POST", headers: {"Content-Type": "application/json"}});
+        } catch {}
+        document.title = "Tracker stopped";
+        document.body.innerHTML = '<p style="text-align:center;margin-top:40vh;color:var(--muted)">Server stopped. Close this tab.</p>';
+      });
       load();
     </script>
   </body>
