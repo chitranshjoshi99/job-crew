@@ -2,7 +2,7 @@
 # packets, saved JDs, backups and spreadsheets never get committed by accident).
 /*
 !/.gitignore
-!/Start Tracker.command
+!/Start Tracker.app
 !/README.md
 !/build.py
 !/jobs.py
