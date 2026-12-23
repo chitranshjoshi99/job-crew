@@ -683,13 +683,17 @@ def serve(port):
         if lock.exists() and (time.time() - lock.stat().st_mtime) < 2700:
             return 409, {"error": f"{agent} is already running"}
         lock.write_text(str(int(time.time())))  # ponytail: pre-create so UI poll sees it before agent boots
+        prompt = AGENT_PROMPTS[agent]
+        ids = body.get("ids", [])
+        if ids and agent == "tailor":
+            prompt += f" ONLY process these job IDs (skip the rest): {', '.join(str(i) for i in ids)}"
         log = open(HERE / f".log-{agent}", "w")
         subprocess.Popen(
-            ["/opt/homebrew/bin/claude", "-p", AGENT_PROMPTS[agent], "--verbose"],
+            ["/opt/homebrew/bin/claude", "-p", prompt, "--verbose"],
             cwd=str(ROOT), stdout=log, stderr=log,
             start_new_session=True,
         )
-        return 200, {"ok": True, "agent": agent}
+        return 200, {"ok": True, "agent": agent, "ids": ids or "all"}
 
     con = db()
     shelf = None  # the native drag shelf process, started on the first /api/shelf

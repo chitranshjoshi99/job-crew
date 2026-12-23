@@ -2073,13 +2073,20 @@
           btn.disabled = true;
           btn.innerHTML = `<span class="spin"></span> Starting…`;
           try {
+            const payload = {agent};
+            if (agent === "tailor" && sel.size) {
+              payload.ids = [...sel];
+            }
             const r = await fetch("/api/run-agent", {
               method: "POST", headers: {"Content-Type": "application/json"},
-              body: JSON.stringify({agent}),
+              body: JSON.stringify(payload),
             });
             const d = await r.json();
             if (!r.ok) throw new Error(d.error);
-            toast(`${agent[0].toUpperCase() + agent.slice(1)} run started.`);
+            const label = agent === "tailor" && payload.ids
+              ? `Tailor started for ${payload.ids.length} selected job${payload.ids.length === 1 ? "" : "s"}.`
+              : `${agent[0].toUpperCase() + agent.slice(1)} run started.`;
+            toast(label);
             agentState[agent] = true;
             if (!polling) polling = setInterval(pollAgents, 3000);
           } catch (err) {
