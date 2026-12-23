@@ -711,6 +711,15 @@ def serve(port):
                 return self.reply(200, api_jobs(con))
             if path == "/api/settings":
                 return self.reply(200, {"settings": load_settings(), "levels": LEVELS})
+            if path == "/api/agent-status":
+                status = {}
+                for a in AGENT_PROMPTS:
+                    lock = HERE / f".lock-{a}"
+                    if lock.exists() and (time.time() - lock.stat().st_mtime) < 2700:
+                        status[a] = {"running": True, "since": lock.stat().st_mtime}
+                    else:
+                        status[a] = {"running": False}
+                return self.reply(200, status)
             if path == "/api/me":
                 return self.reply(200, {**profile_me(), "base": base_info()})
             f = shared_file(path)

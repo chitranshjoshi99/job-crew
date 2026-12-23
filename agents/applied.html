@@ -562,6 +562,21 @@
         border-color: var(--accent);
         color: var(--accent-ink);
       }
+      button.b.is-running {
+        opacity: .85;
+        cursor: wait;
+      }
+      .spin {
+        display: inline-block;
+        width: 12px; height: 12px;
+        border: 2px solid var(--muted);
+        border-top-color: var(--ink);
+        border-radius: 50%;
+        animation: spin .8s linear infinite;
+        vertical-align: middle;
+        margin-right: 4px;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
       /* reason dropdown (custom: the native <datalist> popup isn't drawn while the floating window is open) */
       .combo {
         position: relative;
@@ -2001,11 +2016,51 @@
           $("#q").focus();
         }
       });
+      // ponytail: agent run buttons with status polling — lock file is the source of truth
+      const agentState = {scout: false, tailor: false};
+      let polling = null;
+
+      function elapsed(since) {
+        const s = Math.floor((Date.now() / 1000) - since);
+        return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+      }
+
+      function setBtn(agent, running, since) {
+        const btn = $(`#run-${agent}`);
+        const wasRunning = agentState[agent];
+        agentState[agent] = running;
+        if (running) {
+          btn.disabled = true;
+          btn.classList.add("is-running");
+          btn.innerHTML = `<span class="spin"></span> ${agent[0].toUpperCase() + agent.slice(1)} ${elapsed(since)}`;
+        } else {
+          btn.disabled = false;
+          btn.classList.remove("is-running");
+          btn.textContent = `Run ${agent[0].toUpperCase() + agent.slice(1)}`;
+          if (wasRunning) {
+            toast(`${agent[0].toUpperCase() + agent.slice(1)} run finished.`);
+            load(); // refresh jobs
+          }
+        }
+      }
+
+      async function pollAgents() {
+        try {
+          const r = await fetch("/api/agent-status");
+          const d = await r.json();
+          for (const a of ["scout", "tailor"])
+            setBtn(a, d[a]?.running ?? false, d[a]?.since);
+        } catch {}
+        const anyRunning = agentState.scout || agentState.tailor;
+        if (anyRunning && !polling) polling = setInterval(pollAgents, 3000);
+        if (!anyRunning && polling) { clearInterval(polling); polling = null; }
+      }
+
       for (const agent of ["scout", "tailor"]) {
         $(`#run-${agent}`).addEventListener("click", async (e) => {
           const btn = e.currentTarget;
           btn.disabled = true;
-          btn.textContent = `Starting ${agent}…`;
+          btn.innerHTML = `<span class="spin"></span> Starting…`;
           try {
             const r = await fetch("/api/run-agent", {
               method: "POST", headers: {"Content-Type": "application/json"},
@@ -2014,14 +2069,17 @@
             const d = await r.json();
             if (!r.ok) throw new Error(d.error);
             toast(`${agent[0].toUpperCase() + agent.slice(1)} run started.`);
+            agentState[agent] = true;
+            if (!polling) polling = setInterval(pollAgents, 3000);
           } catch (err) {
             toast(`Couldn't start ${agent}: ${err.message}`);
-          } finally {
             btn.disabled = false;
             btn.textContent = `Run ${agent[0].toUpperCase() + agent.slice(1)}`;
           }
         });
       }
+      // check on load in case an agent is already running
+      pollAgents();
       $("#shutdown").addEventListener("click", async () => {
         if (!confirm("Shut down the tracker server?")) return;
         try {
